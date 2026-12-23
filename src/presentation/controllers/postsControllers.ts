@@ -10,6 +10,17 @@ const Sequelize = require("sequelize");
 const cloudinary = require("cloudinary").v2;
 const nodemailer = require("nodemailer");
 require("dotenv").config({ path: `.env.${process.env.ENV}` });
+// .env (gitignored) manda sobre los placeholders de .env.<ENV>, pero solo en claves Cloudinary: un override global pisaría PORT del entorno.
+const localEnv = require("dotenv").config({ path: ".env" }).parsed || {};
+for (const k of ["CLOUD_NAME", "API_KEY", "API_SECRET", "SECURE"]) {
+  if (localEnv[k] !== undefined) process.env[k] = localEnv[k];
+}
+cloudinary.config({
+  cloud_name: process.env.CLOUD_NAME,
+  api_key: process.env.API_KEY,
+  api_secret: process.env.API_SECRET,
+  secure: process.env.SECURE === "true",
+});
 
 const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
@@ -80,20 +91,19 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
   const post = req.body;
   post.clicks = 0;
   post.postDate = Sequelize.cast(new Date(), "datetime");
-  const img = (req as any).files["myImage"][0];
   let postCreated: any = null;
   try {
-    if (img) {
-      const options = {
-        use_filename: false,
-        unique_filename: false,
-        overwrite: true,
-      };
-      const result = await cloudinary.uploader.upload(img.path, options);
-      post.path_img =
-        "https://res.cloudinary.com/clawgames/image/upload/w_1000,ar_16:9,c_fill/" +
-        result.public_id;
+    const img = (req as any).files?.["myImage"]?.[0];
+    if (!img) {
+      return res.status(400).json(MessageResponse.Error("image is required"));
     }
+    const options = {
+      use_filename: false,
+      unique_filename: false,
+      overwrite: true,
+    };
+    const result = await cloudinary.uploader.upload(img.path, options);
+    post.path_img = result.secure_url;
     postCreated = await models.Posts.create(post);
     return res.status(201).send(postCreated);
   } catch (error) {
@@ -150,7 +160,7 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
     let img;
-    if ((req as any).files["myImage"] !== undefined) {
+    if ((req as any).files?.["myImage"] !== undefined) {
        img = (req as any).files["myImage"][0];
     }
     if (Posts) {
@@ -161,11 +171,8 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
           overwrite: true,
         };
         const result = await cloudinary.uploader.upload(img.path, options);
-        const cdnImgPath =
-          "https://res.cloudinary.com/clawgames/image/upload/w_1000,ar_16:9,c_fill/" +
-          result.public_id;
         Posts.set({
-          path_img: cdnImgPath,
+          path_img: result.secure_url,
         });
       }
       Posts.set({
