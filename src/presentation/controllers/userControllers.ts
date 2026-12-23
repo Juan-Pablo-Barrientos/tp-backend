@@ -1,4 +1,5 @@
 import { v2 } from "cloudinary";
+import dotenv from "dotenv";
 import { Request, Response } from "express";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import process from "node:process";
@@ -13,6 +14,18 @@ import { userExistRequest } from "../../contracts/requests/user/userExist.reques
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
 const cloudinary = v2;
+dotenv.config({ path: `.env.${process.env.ENV}` });
+// .env (gitignored) manda sobre los placeholders de .env.<ENV>, pero solo en claves Cloudinary: un override global pisaría PORT del entorno.
+const localEnv = dotenv.config({ path: ".env" }).parsed || {};
+for (const k of ["CLOUD_NAME", "API_KEY", "API_SECRET", "SECURE"]) {
+  if (localEnv[k] !== undefined) process.env[k] = localEnv[k];
+}
+cloudinary.config({
+  cloud_name: process.env.CLOUD_NAME,
+  api_key: process.env.API_KEY,
+  api_secret: process.env.API_SECRET,
+  secure: process.env.SECURE === "true",
+});
 
 const getUserById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -177,9 +190,7 @@ const updateUser = async (req: Request<IdParams,{},updateUserRequest>, res: Resp
         overwrite: true,
       };
       const result = await cloudinary.uploader.upload(img.path, options);
-      req.body.path_img =
-        "https://res.cloudinary.com/clawgames/image/upload/w_1000,ar_16:9,c_fill/" +
-        result.public_id;
+      req.body.path_img = result.secure_url;
     }
     if (user) {
       user.set(req.body);

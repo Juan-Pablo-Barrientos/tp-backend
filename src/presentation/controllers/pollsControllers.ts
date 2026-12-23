@@ -134,30 +134,39 @@ const updatePolls = async (req: Request<IdParams,{},updatePollsRequest>, res: Re
       where: { pollDate },
     });
     if (sameDatePoll == null || sameDatePoll.getDataValue("id") == PollsID) {
-      if (Polls) {
-        await Polls.update(req.body);
-        res.status(200).json(MessageResponse.Ok(Polls));
-      } else {
-        res.status(404).json(MessageResponse.Error("Poll not found"));
+      if (!Polls) {
+        return res.status(404).json(MessageResponse.Error("Poll not found"));
       }
-      if (PollValues) {
-        PollValues.forEach(async (pollValueInstance: any) => {
-          if (
-            pollValueInstance.description == "" &&
-            pollValueInstance.id != null
-          ) {
-            const pollvalue = await models.PollValues.destroy({
-              where: { id: pollValueInstance.id },
-            });
-          } else {
-            const [pollvalue, created] = await models.PollValues.upsert({
-              id: pollValueInstance.id,
-              PollId: pollValueInstance.PollId,
-              description: pollValueInstance.description,
-            });
+      await Polls.update(req.body);
+      if (Array.isArray(PollValues)) {
+        for (const pollValueInstance of PollValues as any[]) {
+          const id = Number(pollValueInstance?.id);
+          const hasValidId = Number.isInteger(id) && id > 0;
+          const description = pollValueInstance?.description;
+          const hasDescription =
+            description != null && String(description).trim() !== "";
+          if (!hasDescription) {
+            if (hasValidId) {
+              await models.PollValues.destroy({ where: { id } });
+            }
+            continue;
           }
-        });
+          const pollId = Number(pollValueInstance?.PollId);
+          const hasValidPollId = Number.isInteger(pollId) && pollId > 0;
+          if (hasValidId) {
+            await models.PollValues.upsert({
+              id,
+              PollId: hasValidPollId ? pollId : Number(PollsID),
+              description,
+            });
+          } else if (hasValidPollId) {
+            // id vacío/no numérico (lo manda el form en opciones nuevas): crear sin id
+            await models.PollValues.upsert({ PollId: pollId, description });
+          }
+          // sin PollId válido tampoco: se saltea el ítem sin crashear
+        }
       }
+      return res.status(200).json(MessageResponse.Ok(Polls));
     } else
       return res.status(409).json(MessageResponse.Error("Already taken"));
   } catch (error) {
