@@ -79,7 +79,6 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     return res.status(200).json(MessageResponse.Ok(response));
   } catch (error) {
@@ -223,7 +222,6 @@ const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<Mess
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     if (response) {
       response.clicks += 1;

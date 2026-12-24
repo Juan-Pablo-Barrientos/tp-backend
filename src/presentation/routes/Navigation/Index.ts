@@ -1,14 +1,13 @@
 import express from "express";
 const router = express.Router();
 
-import * as weatherController from "../../controllers/Navigation/index";
+import * as navigationController from "../../controllers/Navigation/index";
 
-router.get("/home", weatherController.homeRender);
-router.get("/posts/show/:id", weatherController.postsShow);
-router.get("/posts/edit/:id", weatherController.postsEdit);
-router.get("/create", weatherController.create);
-router.get("/", weatherController.weatherApiKey);
-router.get("/currentWeather", weatherController.getCurrentWeather);
-router.get("/forecast", weatherController.getForecast);
+// Frontend (EJS): solo shells HTML. Los datos vienen de la API (B5).
+router.get("/", (req, res) => res.redirect("/home"));
+router.get("/home", navigationController.homeRender);
+router.get("/posts/show/:id", navigationController.postsShow);
+router.get("/posts/edit/:id", navigationController.postsEdit);
+router.get("/create", navigationController.create);
 
 export default router;

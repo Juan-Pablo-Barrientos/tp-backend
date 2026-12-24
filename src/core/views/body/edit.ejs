@@ -1,50 +1,50 @@
-<%- include('./../layouts/header.ejs', {title:post.title}) -%>
+<%- include('./../layouts/header.ejs', {title:'Editar noticia'}) -%>
 
     <main role="main">
 
       <section class="jumbotron">
         <div class="container">
-          <form class="row g-3 needs-validation" method="POST" action="/api/posts/" novalidate>
+          <p id="edit-status" role="status">Cargando noticia desde la API…</p>
+          <form class="row g-3 needs-validation" id="edit-form" novalidate>
             <div class="col-md-12 py-4">
               <div class="form-group">
-              <input type="hidden" class="form-control" name="id" id="id" value="<%= post.id %>" required>
-              <label for="nombre" class="form-label">Titulo</label>
-              <input type="text" class="form-control" name="title" id="title" value="<%= post.title %>" required>
+              <input type="hidden" class="form-control" id="id" value="<%= id %>">
+              <label for="title" class="form-label">Titulo</label>
+              <input type="text" class="form-control" id="title" required>
               </div>
               <div class="form-group">
                 <label for="category">Categoria</label>
-                <select class="form-control" id="category" name="category">
-                  <% categories.forEach(categories => { %>
-                  <% if(categories.name==post.category.name){ %> <option  value="<%=categories.id  %>" selected><%= categories.name %></option>
-                    <% } else {%><option value="<%=categories.id  %>"><%= categories.name %></option><%}%>
-                  <% }); %>
+                <select class="form-control" id="category" name="categoryId">
+                  <option value="">Cargando…</option>
                 </select>
               </div>
-              
+
               <div class="form-group">
                 <label for="province">Provincia</label>
-                <select class="form-control" id="province" name="province">
-                  <% provinces.forEach(provinces => { %>
-                  <% if(provinces.name==post.province.name){ %> <option value="<%=provinces.id  %>" selected><%= provinces.name %></option>
-                    <% } else {%><option value="<%=provinces.id  %>"><%= provinces.name %></option><%}%>
-                  <% }); %>
+                <select class="form-control" id="province" name="provinceId">
+                  <option value="">Cargando…</option>
                 </select>
               </div>
               <div class="form-group">
-              <label for="nombre" class="form-label">Cuerpo</label>
-              <input type="text" class="form-control" name="body" id="body" value="<%= post.body %>" required>
+              <label for="body" class="form-label">Cuerpo</label>
+              <input type="text" class="form-control" id="body" required>
               </div>
               <div class="form-group">
                 <div class="form-check">
-                  <input class="form-check-input" type="checkbox" <% if(post.requiresSubscription){ %>checked<% }%> id="sub" name="sub">
+                  <input class="form-check-input" type="checkbox" id="sub">
                   <label class="form-check-label" for="sub">Requiere Subscripcion?</label>
                 </div>
               </div>
+              <div class="form-group">
+                <label for="myImage" class="form-label">Imagen (opcional: solo si queres cambiarla)</label>
+                <input type="file" class="form-control" id="myImage" name="myImage" accept="image/*">
+              </div>
             </div>
+            <p id="edit-error" role="alert"></p>
             <div class="col-12">
               <div class="row justify-content-between">
-                <a href="javascript:history.back()" class="btn btn-secondary" name="boton" id="boton">Atras</a>
-                <button class="btn btn-primary" type="submit" id="edit">Enviar</buedittton>
+                <a href="/home" class="btn btn-secondary">Atras</a>
+                <button class="btn btn-primary" type="submit" id="edit">Enviar</button>
               </div>
             </div>
           </form>
@@ -52,56 +52,81 @@
       </section>
     </main>
 
-    <!-- Bootstrap core JavaScript
-    ================================================== -->
-    <!-- Placed at the end of the document so the pages load faster -->
     <script>
-      const $edit = document.getElementById('edit');
-
-      edit.addEventListener('click', async (e) => {
-        e.preventDefault();
-        let id = document.getElementById('id').value
-        let title = document.getElementById('title').value;
-        let body = document.getElementById('body').value;
-        let sub = 0;
-        if (document.getElementById('sub').checked){
-          sub="1";
-        }else{
-          sub="0";
-        }
-        console.log(sub)
-        let category = document.getElementById('category').value;
-        let province = document.getElementById('province').value;
-
-        const data = await update(id,title,body,sub,category,province);
-        console.log(data);
-        if (data.status == 200) {
-          alert(title + ' editado correctamente')
-          window.location.href = '/';
-        } else {
-          alert(data.msg)
-        }
-      })
-
-      const update = async (id,title,body,sub,category,province) => {
-        try {
-          const request = await fetch('http://localhost:8000/api/posts/'+id,{
-            method:"PATCH",
-            body: JSON.stringify({title,
-              body,
-              sub,
-              category,
-              province
-            }),
-            headers : {
-              "Content-Type": "application/json",
-            }
-          })
-          const datos = await request.json()
-          return datos;
-        } catch (error) {
-          return error;
-        }
+      // ── B5: precarga y edicion invocando a la API ─────────────────────
+      // Precarga: GET /api/posts/:id/autor + GET /api/categories +
+      // GET /api/provinces. Guardado: PUT /api/posts/:id (la ruta real es
+      // PUT, no PATCH – ver postsRouter), multipart + JWT si hay token.
+      async function getData(url) {
+        const response = await fetch(url);
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.error) throw new Error(payload.msg || ('HTTP ' + response.status));
+        return payload.data;
       }
+
+      function fillSelect(id, items, selectedId) {
+        const select = document.getElementById(id);
+        select.replaceChildren();
+        items.forEach((item) => {
+          const option = document.createElement('option');
+          option.value = item.id;
+          option.textContent = item.name;
+          if (String(item.id) === String(selectedId)) option.selected = true;
+          select.appendChild(option);
+        });
+      }
+
+      function authHeaders() {
+        const token = localStorage.getItem('token') || localStorage.getItem('jwt');
+        return token ? { Authorization: 'Bearer ' + token } : {};
+      }
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        const id = document.getElementById('id').value;
+        try {
+          const post = await getData('/api/posts/' + encodeURIComponent(id) + '/autor');
+          document.getElementById('title').value = post.title || '';
+          document.getElementById('body').value = post.body || '';
+          document.getElementById('sub').checked = !!post.requiresSubscription;
+          fillSelect('category', await getData('/api/categories'), post.categoryId ?? post.category?.id);
+          fillSelect('province', await getData('/api/provinces'), post.provinceId ?? post.province?.id);
+          document.getElementById('edit-status').textContent = '';
+        } catch (error) {
+          document.getElementById('edit-status').textContent = 'No se pudo cargar: ' + error.message;
+        }
+      });
+
+      document.getElementById('edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const status = document.getElementById('edit-error');
+        if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
+          const token = prompt('Editar requiere JWT. Pegá tu token:');
+          if (token) localStorage.setItem('token', token.trim());
+        }
+        const form = new FormData();
+        form.set('title', document.getElementById('title').value);
+        form.set('body', document.getElementById('body').value);
+        form.set('requiresSubscription', document.getElementById('sub').checked ? 'true' : 'false');
+        form.set('categoryId', document.getElementById('category').value);
+        form.set('provinceId', document.getElementById('province').value);
+        const image = document.getElementById('myImage').files[0];
+        if (image) form.set('myImage', image);
+
+        try {
+          const response = await fetch('/api/posts/' + encodeURIComponent(document.getElementById('id').value), {
+            method: 'PUT',
+            headers: authHeaders(),
+            body: form,
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.error) {
+            throw new Error(payload.msg || payload.error || ('HTTP ' + response.status));
+          }
+          alert(document.getElementById('title').value + ' editado correctamente');
+          window.location.href = '/home';
+        } catch (error) {
+          status.textContent = 'No se pudo editar: ' + error.message;
+        }
+      });
     </script>
 <%- include('./../layouts/footer.ejs') -%>

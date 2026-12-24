@@ -1,109 +1,33 @@
-import * as models from "../../../models/index";
-const fetch = require("node-fetch");
+import { Request, Response } from "express";
 
-const homeRender = async (req: any, res: any) => {
-  const posts = await models.Posts.findAll({
-    include: models.User,
-  });
-  return res.render("../src/views/Body/index.ejs", { posts });
+/**
+ * Frontend SSR (EJS) dentro de este repo — Punto B5.
+ *
+ * Estos handlers NO leen la base de datos: solo entregan el shell HTML.
+ * Los datos los pide el navegador a la propia API REST:
+ *   - Listado:  GET /api/posts            (ver body/index.ejs)
+ *   - Detalle:  GET /api/posts/:id/autor  (ver body/show.ejs)
+ *   - Alta:     POST /api/posts          (ver body/create.ejs)
+ *   - Edición:  PUT /api/posts/:id       (ver body/edit.ejs)
+ *   - Baja:     DELETE /api/posts/:id    (ver body/show.ejs)
+ */
+
+const homeRender = async (req: Request, res: Response) => {
+  return res.render("body/index");
 };
 
-const weatherApiKey = async (req: any, res: any) => {
-  try {
-    const apikey = process.env.WEATHERAPIKEY;
-    const response = apikey;
-    if (response != null) {
-      return res.status(200).json({ data: response, error: false });
-    } else {
-      return res.status(404).json({ msg: `apikeyNotFound.`, error: true });
-    }
-  } catch (error) {
-    return res.status(500).json({ msg: error, error: true });
-  }
+const create = async (req: Request, res: Response) => {
+  return res.render("body/create");
 };
 
-const getCurrentWeather = async (req: any, res: any) => {
-  const response = await fetch(
-    "https://api.weatherapi.com/v1/current.json?key=" +
-      process.env.WEATHERAPIKEY +
-      "&q=" +
-      req.query.lat +
-      "," +
-      req.query.lng +
-      "&aqi=no",
-  );
-  const data = await response.json();
-  if (data != null) {
-    return res.status(200).json({ data: data, error: false });
-  } else {
-    return res.status(404).json({ msg: `Posts not found.`, error: true });
-  }
+const postsShow = async (req: Request, res: Response) => {
+  // Solo viaja el id: el detalle lo trae el navegador desde la API.
+  return res.render("body/show", { id: req.params.id });
 };
 
-const getForecast = async (req: any, res: any) => {
-  console.log(
-    "https://api.weatherapi.com/v1/forecast.json?key=" +
-      process.env.WEATHERAPIKEY +
-      "&q=" +
-      req.query.lat +
-      "," +
-      req.query.lng +
-      "&aqi=no&days=10",
-  );
-  const response = await fetch(
-    "https://api.weatherapi.com/v1/forecast.json?key=" +
-      process.env.WEATHERAPIKEY +
-      "&q=" +
-      req.query.lat +
-      "," +
-      req.query.lng +
-      "&aqi=no&days=10",
-  );
-  const data = await response.json();
-  if (data != null) {
-    return res.status(200).json({ data: data, error: false });
-  } else {
-    return res.status(404).json({ msg: `Posts not found.`, error: true });
-  }
+const postsEdit = async (req: Request, res: Response) => {
+  // Solo viaja el id: la vista precarga el post desde la API.
+  return res.render("body/edit", { id: req.params.id });
 };
 
-const create = async (req: any, res: any) => {
-  const categories = await models.Categories.findAll();
-  const authors = await models.User.findAll({ where: { role: "Author" } });
-  const provinces = await models.Provinces.findAll();
-  return res.render("../src/views/body/create.ejs", {
-    categories,
-    authors,
-    provinces,
-  });
-};
-
-const postsShow = async (req: any, res: any) => {
-  const post = await models.Posts.findByPk(req.params.id, {
-    include: [models.User, models.Categories, models.Provinces],
-  });
-  return res.render("../src/views/body/show.ejs", { post });
-};
-
-const postsEdit = async (req: any, res: any) => {
-  const post = await models.Posts.findByPk(req.params.id, {
-    include: [models.User, models.Categories, models.Provinces],
-  });
-  const provinces = await models.Provinces.findAll();
-  const categories = await models.Categories.findAll();
-  return res.render("../src/views/body/edit.ejs", {
-    post,
-    provinces,
-    categories,
-  });
-};
-
-export {
-  create,
-  getCurrentWeather,
-  getForecast,
-  homeRender,
-  postsEdit,
-  postsShow,
-  weatherApiKey,
-};
+export { create, homeRender, postsEdit, postsShow };

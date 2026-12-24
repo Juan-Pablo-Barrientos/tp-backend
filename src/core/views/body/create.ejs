@@ -1,58 +1,52 @@
-<%- include('./../layouts/header.ejs', {title:'Crear usuario'}) -%>
+<%- include('./../layouts/header.ejs', {title:'Crear noticia'}) -%>
 
       <section class="jumbotron">
         <div class="container">
-          <form class="row g-3 needs-validation" method="PUT" action="/api/posts/" novalidate>
+          <form class="row g-3 needs-validation" id="create-form" novalidate>
             <div class="col-md-12 py-4">
               <label for="title" class="form-label">Titulo</label>
-              <input type="text" class="form-control" name="title" id="title" value="" required>
+              <input type="text" class="form-control" name="title" id="title" required>
             </div>
             <div class="col-md-12 py-4">
               <label for="body" class="form-label">Cuerpo</label>
-              <input type="text" class="form-control" name="body" id="body" value="" required>
+              <input type="text" class="form-control" name="body" id="body" required>
             </div>
             <div class="col-md-12 py-4">
               <div class="form-check">
-                <input class="form-check-input" type="checkbox" value="" id="sub" name="sub">
+                <input class="form-check-input" type="checkbox" id="sub" name="requiresSubscription">
                 <label class="form-check-label" for="sub">Requiere Subscripcion?</label>
               </div>
             </div>
-            
+
             <div class="form-group col-md-12 py-4">
               <label for="category">Categoria</label>
-              <select class="form-control" id="category" name="category">
-                <option></option>
-                <% categories.forEach(categories => { %>
-                <option value="<%=categories.id  %>"><%= categories.name %></option>
-                <% }); %>
+              <select class="form-control" id="category" name="categoryId">
+                <option value="">Cargando…</option>
               </select>
             </div>
-            
+
             <div class="form-group col-md-12 py-4">
               <label for="province">Provincia</label>
-              <select class="form-control" id="province" name="province">
-                <option></option>
-                <% provinces.forEach(provinces => { %>
-                  <option value="<%=provinces.id  %>"><%= provinces.name %></option>
-                <% }); %>
+              <select class="form-control" id="province" name="provinceId">
+                <option value="">Cargando…</option>
               </select>
             </div>
-            
+
             <div class="form-group col-md-12 py-4">
-              <label for="author">Autor</label>
-              <select class="form-control" id="author" name="author">
-                <option></option>
-                <% authors.forEach(authors => { %>
-                  <option value="<%=authors.id  %>"><%= authors.name %></option>
-                <% }); %>
-              </select>
+              <label for="userId" class="form-label">Tu userId de autor (el del JWT)</label>
+              <input type="number" class="form-control" name="userId" id="userId" required>
             </div>
+
+            <div class="col-md-12 py-4">
+              <label for="myImage" class="form-label">Imagen (obligatoria en la API)</label>
+              <input type="file" class="form-control" name="myImage" id="myImage" accept="image/*" required>
             </div>
-              <div class="col-12">
-                <div class="row justify-content-between">
-                  <a href="javascript:history.back()" class="btn btn-secondary">Atras</a>
-                  <button class="btn btn-primary" type="submit" id="boton">Enviar</button>
-                </div>
+
+            <p id="create-status" role="status"></p>
+            <div class="col-12">
+              <div class="row justify-content-between">
+                <a href="/home" class="btn btn-secondary">Atras</a>
+                <button class="btn btn-primary" type="submit" id="boton">Enviar</button>
               </div>
             </div>
           </form>
@@ -60,57 +54,69 @@
       </section>
     </main>
 
-    <!-- Bootstrap core JavaScript
-    ================================================== -->
-    <!-- Placed at the end of the document so the pages load faster -->
     <script>
-      const $boton = document.getElementById('boton');
+      // ── B5: selects y alta invocando a la API ─────────────────────────
+      // GET /api/categories y GET /api/provinces poblan los selects.
+      // POST /api/posts (multipart: la ruta real es POST, no PUT – ver
+      // postsRouter). Requiere JWT: se toma de localStorage o se pide.
+      async function getList(url) {
+        const response = await fetch(url);
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.error) throw new Error(payload.msg || ('HTTP ' + response.status));
+        return payload.data || [];
+      }
 
-      boton.addEventListener('click', async (e) => {
-        e.preventDefault();
-        let title = document.getElementById('title').value;
-        let body = document.getElementById('body').value;
-        let sub = 0;
-        if (document.getElementById('sub').checked){
-          sub="1";
-        }else{
-          sub="0";
-        }
-        console.log(sub)
-        let category = document.getElementById('category').value;
-        let province = document.getElementById('province').value;
-        let author = document.getElementById('author').value;
-        const data = await add(title,body,sub,category,province,author);
-        console.log(data);
-        if (data.status == 200) {
-          alert("se ha creado la noticia: "+title)
-          window.location.href = '/';
-        } else {
-          alert(data.msg)
-        }
-      })
+      function fillSelect(id, items) {
+        const select = document.getElementById(id);
+        select.replaceChildren();
+        items.forEach((item) => {
+          const option = document.createElement('option');
+          option.value = item.id;
+          option.textContent = item.name;
+          select.appendChild(option);
+        });
+      }
 
-       const add = async (title,body,sub,category,province,author) => {
+      function authHeaders() {
+        const token = localStorage.getItem('token') || localStorage.getItem('jwt');
+        return token ? { Authorization: 'Bearer ' + token } : {};
+      }
+
+      document.addEventListener('DOMContentLoaded', async () => {
         try {
-          const request = await fetch('http://localhost:8000/api/posts/',{
-            method:"PUT",
-            body: JSON.stringify({
-              title,
-              body,
-              sub,
-              category,
-              province,
-              author
-            }),
-            headers : {
-              "Content-Type": "application/json",
-            }
-          })
-          const datos = await request.json()
-          return datos;
-        } catch (error) {
-          return error;
+          fillSelect('category', await getList('/api/categories'));
+        } catch (e) { fillSelect('category', []); }
+        try {
+          fillSelect('province', await getList('/api/provinces'));
+        } catch (e) { fillSelect('province', []); }
+      });
+
+      document.getElementById('create-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const status = document.getElementById('create-status');
+        if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
+          const token = prompt('Crear requiere JWT. Pegá tu token:');
+          if (token) localStorage.setItem('token', token.trim());
         }
-      } 
+        const form = new FormData(e.target);
+        // El contrato de la API espera estos nombres exactos:
+        form.set('requiresSubscription', document.getElementById('sub').checked ? 'true' : 'false');
+        form.delete('sub');
+        try {
+          const response = await fetch('/api/posts', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: form,
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.error) {
+            throw new Error(payload.msg || payload.error || ('HTTP ' + response.status));
+          }
+          alert('Se ha creado la noticia: ' + document.getElementById('title').value);
+          window.location.href = '/home';
+        } catch (error) {
+          status.textContent = 'No se pudo crear: ' + error.message;
+        }
+      });
     </script>
 <%- include('./../layouts/footer.ejs') -%>

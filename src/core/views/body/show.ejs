@@ -1,56 +1,101 @@
-<%- include('./../layouts/header.ejs', {title:post.title}) -%>
+<%- include('./../layouts/header.ejs', {title:'Detalle de la noticia'}) -%>
 
       <section class="jumbotron">
         <div class="container">
             <div class="col-md-12 py-4">
-              <div class="row justify-content-between">
-                <h1><%=post.title  %></h1>
+              <p id="post-status" role="status">Cargando detalle desde la API…</p>
+              <div id="post-detail" hidden>
+                <div class="row justify-content-between">
+                  <h1 id="post-title"></h1>
+                </div>
+                <img id="post-image" class="img-fluid" alt="Imagen de la noticia" hidden>
+                <p><i id="post-author"></i></p>
+                <p><strong id="post-bio"></strong></p>
+                <p><strong id="post-category"></strong> — <span id="post-province"></span></p>
+                <p id="post-meta"></p>
+                <p id="post-body"></p>
               </div>
-              <p><i><%= post.user.name+" "+post.user.surname %></i></p>
-              <p><strong><%= post.category.name %> </strong></p>
-              <p><%=post.body %></p>
-              <input type="hidden" class="form-control" value="<%= post.id %>" id="id">
+              <input type="hidden" id="id" value="<%= id %>">
             </div>
             <div class="row justify-content-between">
-              <a href="javascript:history.back()" class="btn btn-secondary" name="boton" id="boton">Atras</a>
-              <a href="/posts/erase/<%= post.id %>" class="btn btn-danger" name="erase" id="erase">Borrar</a>
-              <a href="/posts/edit/<%= post.id %>" class="btn btn-primary">Editar</a>
+              <a href="/home" class="btn btn-secondary">Atras</a>
+              <a href="#" class="btn btn-danger" id="erase">Borrar</a>
+              <a href="/posts/edit/<%= id %>" class="btn btn-primary" id="edit-link">Editar</a>
             </div>
         </div>
       </section>
     </main>
 
     <script>
-      const $erase = document.getElementById('erase');
+      // ── B5: el detalle se pide a la API del listado ───────────────────
+      // GET /api/posts/:id/autor devuelve el post + User + Categories +
+      // Provinces (mas datos que la fila del listado) y suma un click.
+      // El id sale del elemento clickeado en el listado (URL /posts/show/:id).
+      const setText = (id, text) => { document.getElementById(id).textContent = text ?? ''; };
 
-      erase.addEventListener('click', async (e) => {
-        e.preventDefault();
-
-        let id = document.getElementById('id').value;
-
-        const data = await destroy(id);
-        console.log(data);
-        if (data.status == 200) {
-          alert(data.data.title + ' eliminado correctamente')
-          window.location.href = '/';
-        } else {
-          alert(data.msg)
-        }
-      })
-
-      const destroy = async (id) => {
-        try {
-          const request = await fetch('http://localhost:8000/api/posts/'+id,{
-            method:"DELETE",
-            headers : {
-              "Content-Type": "application/json",
-            }
-          })
-          const datos = await request.json()
-          return datos;
-        } catch (error) {
-          return error;
-        }
+      function authHeaders() {
+        // Escrituras protegidas: JWT guardado por el login, si existe.
+        const token = localStorage.getItem('token') || localStorage.getItem('jwt');
+        return token ? { Authorization: 'Bearer ' + token } : {};
       }
+
+      async function loadPost(id) {
+        const response = await fetch('/api/posts/' + encodeURIComponent(id) + '/autor');
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || payload.error) {
+          throw new Error(payload.msg || ('HTTP ' + response.status));
+        }
+        return payload.data;
+      }
+
+      async function destroy(id) {
+        const response = await fetch('/api/posts/' + encodeURIComponent(id), {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        });
+        const payload = await response.json().catch(() => ({}));
+        return { status: response.status, ...payload };
+      }
+
+      document.addEventListener('DOMContentLoaded', async () => {
+        const id = document.getElementById('id').value;
+        try {
+          const post = await loadPost(id);
+          setText('post-title', post.title);
+          setText('post-author', post.user ? ((post.user.name || '') + ' ' + (post.user.surname || '')).trim() : '');
+          setText('post-bio', post.user?.bio ? 'Bio: ' + post.user.bio : '');
+          setText('post-category', post.category?.name || '');
+          setText('post-province', post.province?.name || '');
+          setText('post-meta',
+            'Fecha: ' + (post.postDate || '—') +
+            ' | Clicks: ' + (post.clicks ?? '—') +
+            (post.requiresSubscription ? ' | Requiere suscripcion' : ''));
+          setText('post-body', post.body);
+          if (post.path_img) {
+            const img = document.getElementById('post-image');
+            img.src = post.path_img;
+            img.hidden = false;
+          }
+          document.getElementById('post-detail').hidden = false;
+          setText('post-status', '');
+        } catch (error) {
+          setText('post-status', 'No se pudo cargar la noticia: ' + error.message);
+        }
+      });
+
+      document.getElementById('erase').addEventListener('click', async (e) => {
+        e.preventDefault();
+        if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
+          const token = prompt('Borrar requiere JWT. Pegá tu token:');
+          if (token) localStorage.setItem('token', token.trim());
+        }
+        const data = await destroy(document.getElementById('id').value).catch((error) => ({ msg: error.message }));
+        if (data.status === 200 && !data.error) {
+          alert('Noticia eliminada correctamente');
+          window.location.href = '/home';
+        } else {
+          alert(data.msg || ('HTTP ' + data.status));
+        }
+      });
     </script>
 <%- include('./../layouts/footer.ejs') -%>

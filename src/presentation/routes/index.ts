@@ -1,8 +1,8 @@
-import express from "express";
+import express, { NextFunction, Request, Response } from "express";
 import { authenticateJWT } from "../../auth/middlewares/authenticateJWT.middleware";
 import categoriesRouter from "./categoriesRouter";
 import cityRouter from "./cityRouter";
-import weatherRouter from "./Navigation/Index";
+import weatherRouter from "./weatherRouter";
 import pollValuesRouter from "./poll_valuesRouter";
 import pollsRouter from "./pollsRouter";
 import postsRouter from "./postsRouter";
@@ -13,14 +13,27 @@ import userRouter from "./userRouter";
 
 const router = express.Router();
 
+// Lecturas públicas, escrituras autenticadas (B5):
+// el diario es público para leer (listado + detalle sin login, igual que
+// lo consume el frontend Angular), pero crear/editar/borrar exige JWT.
+// El frontend EJS de este repo invoca GET /api/posts y
+// GET /api/posts/:id/autor desde el navegador, sin token.
+const publicReads = (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === "GET") {
+    return next();
+  }
+  authenticateJWT(req as never, res, next);
+};
+
 router.use("/users", userRouter);
 
+router.use("/posts", publicReads, postsRouter);
+router.use("/categories", publicReads, categoriesRouter);
+router.use("/provinces", publicReads, provincesRouter);
+
 router.use(authenticateJWT);
-router.use("/categories", categoriesRouter);
 router.use("/poll_values", pollValuesRouter);
 router.use("/polls", pollsRouter);
-router.use("/posts", postsRouter);
-router.use("/provinces", provincesRouter);
 router.use("/subscription_prices", subscriptionPricesRouter);
 router.use("/user_votes", userVotesRouter);
 router.use("/city", cityRouter);
