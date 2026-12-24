@@ -12,7 +12,10 @@ router.post("/", multerConfig, postsControllers.addPosts);
 router.get("/mostClicked", postsControllers.getMostClickedPosts);
 router.get("/:id", postsControllers.getPostsById);
 router.get("/", postsControllers.getAllPosts);
-router.put("/:id", multerConfig, postsControllers.updatePosts);
+// P=IdParams explicito: sin el generico, Express infiere ParamsDictionary
+// (sin `id` requerido) y el handler tipado no compila (TS2769, era el error
+// de tsc que marcaba la auditoria). Ver contracts/common/id_param.ts.
+router.put<{ id: string }>("/:id", multerConfig, postsControllers.updatePosts);
 router.delete("/:id", postsControllers.deletePosts);
 router.get("/:id/autor", postsControllers.getPostsByIdWithAuthor);
 export default router;

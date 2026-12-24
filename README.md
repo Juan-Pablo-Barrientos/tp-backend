@@ -88,3 +88,19 @@ Usuario Autor
 
 * Notas escritas por el autor
 * Biografia del autor
+
+## B5 — Frontend que invoca a la API (este repo)
+
+El frontend EJS servido por este mismo proceso (`src/core/views/body/`) **no lee la base de datos**: los controllers de `src/presentation/controllers/Navigation/` solo entregan el shell HTML y los datos los pide el navegador a la API REST propia, con URLs relativas (sin host/puerto hardcodeados):
+
+| Pantalla | Invocación desde el navegador | Qué muestra |
+|---|---|---|
+| Listado (`GET /home`) | `GET /api/posts` | Tabla de noticias (título, cuerpo, autor) |
+| Detalle (`GET /posts/show/:id`) | `GET /api/posts/:id/autor` al clickear una fila | Post + autor (nombre, apellido, bio) + categoría + provincia + fecha/clicks/imagen |
+| Crear (`GET /create`) | `GET /api/categories`, `GET /api/provinces` y `POST /api/posts` (multipart) | Alta de noticia |
+| Editar (`GET /posts/edit/:id`) | precarga con `GET /api/posts/:id/autor` y guarda con `PUT /api/posts/:id` (multipart) | Edición de noticia |
+| Borrar (botón en el detalle) | `DELETE /api/posts/:id` | Baja de noticia |
+
+Auth: las lecturas (`GET` de posts/categories/provinces) son públicas — `publicReads` en `src/presentation/routes/index.ts` — porque el diario se lee sin login, igual que `tp-frontend` (Angular). Las escrituras (`POST`/`PUT`/`DELETE`) siguen exigiendo `Authorization: Bearer <JWT>` (se toma de `localStorage.token`); sin token responden 401.
+
+Verificación para la defensa: `npx tsc --noEmit` (exit 0), levantar con `npm run build && npm start`, abrir `/home`, y en DevTools → Network se ven `GET /api/posts` y, al clickear una noticia, `GET /api/posts/:id/autor`.
