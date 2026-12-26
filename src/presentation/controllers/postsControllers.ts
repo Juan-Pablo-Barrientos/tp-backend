@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { Op } from "sequelize";
+import { AuthenticatedRequest } from "../../auth/interfaces/authenticated_request.interface";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addPostsRequest } from "../../contracts/requests/posts/addPosts.request";
@@ -31,6 +32,15 @@ const transporter = nodemailer.createTransport({
     pass: process.env.PASS_EMAIL,
   },
 });
+
+// Las lecturas de posts son públicas (publicReads): el User embebido nunca
+// debe exponer password (texto plano en DB) ni datos de contacto.
+const publicUserAttributes = { exclude: ["password", "email", "phoneNumber"] };
+
+const isOwnerOrAdmin = (req: AuthenticatedRequest, ownerId: unknown) => {
+  const user = req.user;
+  return !!user && (user.role === "Admin" || user.id_user === Number(ownerId));
+};
 
 const getPostsById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -71,6 +81,7 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
       include: [
         {
           model: models.User,
+          attributes: publicUserAttributes,
         },
         {
           model: models.Categories,
@@ -79,7 +90,6 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     return res.status(200).json(MessageResponse.Ok(response));
   } catch (error) {
@@ -89,6 +99,12 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
 
 const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
   const post = req.body;
+  // El autor es el usuario del JWT, nunca el userId que mande el cliente.
+  const authUser = (req as AuthenticatedRequest).user;
+  if (!authUser) {
+    return res.status(401).json(MessageResponse.Forbidden);
+  }
+  (post as any).userId = authUser.id_user;
   post.clicks = 0;
   post.postDate = Sequelize.cast(new Date(), "datetime");
   let postCreated: any = null;
@@ -164,6 +180,9 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
        img = (req as any).files["myImage"][0];
     }
     if (Posts) {
+      if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
+        return res.status(403).json(MessageResponse.Forbidden);
+      }
       if (img) {
         const options = {
           use_filename: false,
@@ -181,6 +200,15 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
         title: req.body.title,
         body: req.body.body,
       });
+      // Feedback B5: el checkbox de suscripción se enviaba pero el update lo
+      // descartaba. Por multipart llega como string "true"/"false".
+      if (req.body.requiresSubscription !== undefined) {
+        Posts.set({
+          requiresSubscription:
+            req.body.requiresSubscription === true ||
+            (req.body.requiresSubscription as unknown) === "true",
+        });
+      }
       await Posts.save();
       res.status(200).json(MessageResponse.Ok(Posts));
     } else {
@@ -198,6 +226,9 @@ const deletePosts = async (req: Request<IdParams>, res: Response<MessageResponse
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
     if (Posts) {
+      if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
+        return res.status(403).json(MessageResponse.Forbidden);
+      }
       await Posts.destroy();
          res.status(200).json(MessageResponse.Ok(Posts))
     } else {
@@ -215,6 +246,7 @@ const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<Mess
       include: [
         {
           model: models.User,
+          attributes: publicUserAttributes,
         },
         {
           model: models.Categories,
@@ -223,11 +255,10 @@ const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<Mess
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     if (response) {
       response.clicks += 1;
-      response.save();
+      await response.save();
     }
     if (response != null) {
       return res.status(200).json(MessageResponse.Ok(response));

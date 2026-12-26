@@ -23,7 +23,8 @@ router.get("/:username/exists", userControllers.userExist);
 router.get("/:email/existemail", userControllers.emailExist);
 router.get("/:id/posts", userControllers.getUserByIdWithPosts);
 router.get("/", authorizeRoles(["Admin"]), userControllers.getAllUser);
-router.put("/:id", multerConfig, userControllers.updateUser);
+// P=IdParams explicito (mismo motivo que en postsRouter).
+router.put<{ id: string }>("/:id", multerConfig, userControllers.updateUser);
 router.delete("/:id", userControllers.deleteUser);
 
 export default router;

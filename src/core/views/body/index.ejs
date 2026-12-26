@@ -12,6 +12,7 @@
             <h4>Lista de Noticias</h4>
             <a href="/create" class="btn btn-sm btn-success">Crear</a>
           </div>
+          <p id="posts-status" role="status">Cargando noticias desde la API…</p>
           <div class="row">
             <table class="table table-respondive table-hover text-center">
               <thead>
@@ -22,21 +23,77 @@
                   <th>Acciones</th>
                 </tr>
               </thead>
-              <tbody>
-                <% posts.forEach(post => { %>
-                  <tr>
-                    <td><%= post.title %></td>
-                    <td><%= post.body %></td>
-                    <td><%= post.user.name %></td>
-                    <td>
-                      <a class="btn btn-primary" href="/posts/show/<%= post.id %>">Ver detalles</a>
-                    </td>
-                  </tr>
-                  <% }); %>
-                </tbody>
-              </table>
+              <tbody id="posts-body">
+                <!-- Las filas las crea el script de abajo con GET /api/posts -->
+                <tr><td colspan="4">Cargando…</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
     </main>
+
+    <script>
+      // ── B5: este frontend invoca a la API ──────────────────────────────
+      // Listado: GET /api/posts  →  MessageResponse { error, msg, data }
+      // URL relativa: funciona en cualquier host/puerto (nada de
+      // localhost:8000 hardcodeado). La lectura es pública (ver
+      // routes/index.ts: publicReads); las escrituras siguen con JWT.
+      const cell = (text) => {
+        const td = document.createElement('td');
+        td.textContent = text ?? '—';
+        return td;
+      };
+
+      async function loadPosts() {
+        const status = document.getElementById('posts-status');
+        const tbody = document.getElementById('posts-body');
+        try {
+          const response = await fetch('/api/posts');
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || payload.error) {
+            throw new Error(payload.msg || ('HTTP ' + response.status));
+          }
+          const posts = payload.data || [];
+          tbody.replaceChildren();
+
+          if (!posts.length) {
+            status.textContent = 'No hay noticias cargadas.';
+            return;
+          }
+          status.textContent = '';
+
+          posts.forEach((post) => {
+            const row = document.createElement('tr');
+
+            // Click en el titulo → detalle (show.ejs invoca GET /api/posts/:id/autor)
+            const titleCell = document.createElement('td');
+            const titleLink = document.createElement('a');
+            titleLink.href = '/posts/show/' + encodeURIComponent(post.id);
+            titleLink.textContent = post.title ?? '—';
+            titleCell.appendChild(titleLink);
+
+            const actionCell = document.createElement('td');
+            const detailLink = document.createElement('a');
+            detailLink.className = 'btn btn-primary';
+            detailLink.href = '/posts/show/' + encodeURIComponent(post.id);
+            detailLink.textContent = 'Ver detalles';
+            actionCell.appendChild(detailLink);
+
+            row.append(
+              titleCell,
+              cell(post.body),
+              cell(post.user ? (post.user.name || '') + ' ' + (post.user.surname || '') : '—'),
+              actionCell,
+            );
+            tbody.appendChild(row);
+          });
+        } catch (error) {
+          status.textContent = 'No se pudieron cargar las noticias: ' + error.message;
+          tbody.replaceChildren();
+        }
+      }
+
+      document.addEventListener('DOMContentLoaded', loadPosts);
+    </script>
 <%- include('./../layouts/footer.ejs') -%>
