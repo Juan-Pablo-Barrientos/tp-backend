@@ -30,7 +30,9 @@ cloudinary.config({
 const getUserById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
     const userID = req.params.id;
-    const response = await models.User.findByPk(userID);
+    const response = await models.User.findByPk(userID, {
+      attributes: { exclude: ["password"] },
+    });
     if (response != null) {
       return res.status(200).json(MessageResponse.Ok(response));
     } else {
@@ -77,7 +79,9 @@ const changePassword = async (req: Request<{},{},changePasswordRequest>, res: Re
 
 const getAllUser = async (req: Request, res: Response<MessageResponse<unknown>>) => {
   try {
-    const response = await models.User.findAll();
+    const response = await models.User.findAll({
+      attributes: { exclude: ["password"] },
+    });
     return res.status(200).json((MessageResponse.Ok(response)));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
@@ -225,6 +229,7 @@ const getUserByIdWithPosts = async (req: Request<IdParams>, res: Response<Messag
   try {
     const userID = req.params.id;
     const response = await models.User.findByPk(userID, {
+      attributes: { exclude: ["password"] },
       include: [
         {
           model: models.Posts,

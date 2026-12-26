@@ -1,20 +1,8 @@
 import { Request, Response } from "express";
 // fetch global de Node (>=18): reemplaza al require("node-fetch") anterior.
 
-const weatherApiKey = async (req: Request, res: Response) => {
-  try {
-    const apikey = process.env.WEATHERAPIKEY;
-    const response = apikey;
-    if (response != null) {
-      return res.status(200).json({ data: response, error: false });
-    } else {
-      return res.status(404).json({ msg: `apikeyNotFound.`, error: true });
-    }
-  } catch (error) {
-    return res.status(500).json({ msg: error, error: true });
-  }
-};
-
+// La WEATHERAPIKEY nunca se expone por API (antes GET /api/weather la
+// devolvía a cualquier autenticado). Solo se usa server-side, acá.
 const getCurrentWeather = async (req: Request, res: Response) => {
   const response = await fetch(
     "https://api.weatherapi.com/v1/current.json?key=" +
@@ -34,15 +22,6 @@ const getCurrentWeather = async (req: Request, res: Response) => {
 };
 
 const getForecast = async (req: Request, res: Response) => {
-  console.log(
-    "https://api.weatherapi.com/v1/forecast.json?key=" +
-      process.env.WEATHERAPIKEY +
-      "&q=" +
-      req.query.lat +
-      "," +
-      req.query.lng +
-      "&aqi=no&days=10",
-  );
   const response = await fetch(
     "https://api.weatherapi.com/v1/forecast.json?key=" +
       process.env.WEATHERAPIKEY +
@@ -60,4 +39,4 @@ const getForecast = async (req: Request, res: Response) => {
   }
 };
 
-export { getCurrentWeather, getForecast, weatherApiKey };
+export { getCurrentWeather, getForecast };

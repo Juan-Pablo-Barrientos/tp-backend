@@ -19,6 +19,10 @@
             </div>
             <div class="row justify-content-between">
               <a href="/home" class="btn btn-secondary">Atras</a>
+            </div>
+            <!-- Acciones solo cuando el detalle cargó bien: si el id no
+                 existe, no se ofrecen Editar/Borrar contra un 404. -->
+            <div class="row justify-content-between" id="post-actions" hidden>
               <a href="#" class="btn btn-danger" id="erase">Borrar</a>
               <a href="/posts/edit/<%= id %>" class="btn btn-primary" id="edit-link">Editar</a>
             </div>
@@ -77,6 +81,7 @@
             img.hidden = false;
           }
           document.getElementById('post-detail').hidden = false;
+          document.getElementById('post-actions').hidden = false;
           setText('post-status', '');
         } catch (error) {
           setText('post-status', 'No se pudo cargar la noticia: ' + error.message);
@@ -88,6 +93,10 @@
         if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
           const token = prompt('Borrar requiere JWT. Pegá tu token:');
           if (token) localStorage.setItem('token', token.trim());
+        }
+        if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
+          alert('Borrado cancelado: falta el JWT (no se envió la request).');
+          return;
         }
         const data = await destroy(document.getElementById('id').value).catch((error) => ({ msg: error.message }));
         if (data.status === 200 && !data.error) {

@@ -30,6 +30,9 @@ router.use("/users", userRouter);
 router.use("/posts", publicReads, postsRouter);
 router.use("/categories", publicReads, categoriesRouter);
 router.use("/provinces", publicReads, provincesRouter);
+// El clima es lectura pública igual que posts/categories/provinces: el
+// frontend Angular lo pide sin Authorization. Solo expone datos de clima.
+router.use("/weather", publicReads, weatherRouter);
 
 router.use(authenticateJWT);
 router.use("/poll_values", pollValuesRouter);
@@ -37,6 +40,5 @@ router.use("/polls", pollsRouter);
 router.use("/subscription_prices", subscriptionPricesRouter);
 router.use("/user_votes", userVotesRouter);
 router.use("/city", cityRouter);
-router.use("/weather", weatherRouter);
 
 export default router;

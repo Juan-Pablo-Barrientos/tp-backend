@@ -103,6 +103,10 @@
           const token = prompt('Editar requiere JWT. Pegá tu token:');
           if (token) localStorage.setItem('token', token.trim());
         }
+        if (!localStorage.getItem('token') && !localStorage.getItem('jwt')) {
+          status.textContent = 'No se pudo editar: falta el JWT (operación cancelada, no se envió la request).';
+          return;
+        }
         const form = new FormData();
         form.set('title', document.getElementById('title').value);
         form.set('body', document.getElementById('body').value);
