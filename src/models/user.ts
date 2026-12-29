@@ -23,7 +23,9 @@ const User = sequelizeORM.define(
       allowNull: false,
     },
     password: {
-      type: DataTypes.STRING(45),
+      // Almacena el hash pbkdf2 (ver auth/password.ts); ver migración
+      // 20261229230000-widen-user-password para bases existentes.
+      type: DataTypes.STRING(255),
       allowNull: false,
     },
 

@@ -29,7 +29,7 @@ const getAllCategories = async (req: Request, res: Response<MessageResponse<unkn
   }
 };
 
-const addCategories = async (req: Request<{},{},addCategoriesRequest>, res: Response<MessageResponse<unknown>>) => {
+const addCategories = async (req: Request<Record<string, string>, unknown, addCategoriesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const name = req.body.name;
 
@@ -40,13 +40,13 @@ const addCategories = async (req: Request<{},{},addCategoriesRequest>, res: Resp
     }
     const categoryInstance = models.Categories.build(req.body);
     await categoryInstance.save();
-    return res.status(200).json(MessageResponse.Ok(categoryInstance));
+    return res.status(201).json(MessageResponse.Ok(categoryInstance));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 }
 
-const updateCategories = async (req: Request<IdParams,{},updateCategoriesRequest>, res: Response<MessageResponse<unknown>>) => {
+const updateCategories = async (req: Request<IdParams, unknown, updateCategoriesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const categoriesID = req.params.id;
     const category = await models.Categories.findByPk(categoriesID);

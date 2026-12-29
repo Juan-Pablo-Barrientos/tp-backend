@@ -1,5 +1,8 @@
 import { NextFunction, Request, Response } from "express";
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
+import { v2 as cloudinary } from "cloudinary";
+import nodemailer from "nodemailer";
+import dotenv from "dotenv";
 import { AuthenticatedRequest } from "../../auth/interfaces/authenticated_request.interface";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
@@ -7,12 +10,9 @@ import { addPostsRequest } from "../../contracts/requests/posts/addPosts.request
 import { updatePostsRequest } from "../../contracts/requests/posts/updatePosts.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
-const Sequelize = require("sequelize");
-const cloudinary = require("cloudinary").v2;
-const nodemailer = require("nodemailer");
-require("dotenv").config({ path: `.env.${process.env.ENV}` });
+dotenv.config({ path: `.env.${process.env.ENV}` });
 // .env (gitignored) manda sobre los placeholders de .env.<ENV>, pero solo en claves Cloudinary: un override global pisaría PORT del entorno.
-const localEnv = require("dotenv").config({ path: ".env" }).parsed || {};
+const localEnv = dotenv.config({ path: ".env" }).parsed || {};
 for (const k of ["CLOUD_NAME", "API_KEY", "API_SECRET", "SECURE"]) {
   if (localEnv[k] !== undefined) process.env[k] = localEnv[k];
 }
@@ -97,19 +97,20 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
   }
 };
 
-const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
-  const post = req.body;
+const addPosts = async (req: Request<Record<string, string>, unknown, addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
+  const post = req.body as addPostsRequest & { userId?: number; clicks?: number; postDate?: unknown; path_img?: string };
   // El autor es el usuario del JWT, nunca el userId que mande el cliente.
   const authUser = (req as AuthenticatedRequest).user;
   if (!authUser) {
     return res.status(401).json(MessageResponse.Forbidden);
   }
-  (post as any).userId = authUser.id_user;
+  post.userId = authUser.id_user;
   post.clicks = 0;
   post.postDate = Sequelize.cast(new Date(), "datetime");
-  let postCreated: any = null;
+  let postCreated: { getDataValue(name: string): unknown } | null = null;
   try {
-    const img = (req as any).files?.["myImage"]?.[0];
+    const files = (req as AuthenticatedRequest & { files?: Record<string, { path: string }[]> }).files;
+    const img = files?.["myImage"]?.[0];
     if (!img) {
       return res.status(400).json(MessageResponse.Error("image is required"));
     }
@@ -121,19 +122,20 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
     const result = await cloudinary.uploader.upload(img.path, options);
     post.path_img = result.secure_url;
     postCreated = await models.Posts.create(post);
-    return res.status(201).send(postCreated);
+    return res.status(201).send(postCreated as unknown as MessageResponse<unknown>);
   } catch (error) {
     return next(error);
   } finally {
-    if (postCreated) {
+    const createdPost = postCreated;
+    if (createdPost) {
       const subscribedUsers = await models.User.findAll({
         where: { subscribed: true },
       });
-      subscribedUsers.forEach((user: any) => {
-        const mailOptions: any = {
+      subscribedUsers.forEach((user: { getDataValue(name: string): unknown }) => {
+        const mailOptions = {
           from: "Remitente",
           to: `${user.getDataValue("email")}`,
-          subject: `Primicia: ${postCreated.getDataValue("title")}`,
+          subject: `Primicia: ${createdPost.getDataValue("title")}`,
           html: `<!DOCTYPE html>
             <html lang="en">
             <head>
@@ -146,14 +148,14 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
                 }
               </style>
             <div class="" style="width:50%">
-            <img src="${postCreated.getDataValue("path_img")}" class="fit-picture">
+            <img src="${createdPost.getDataValue("path_img")}" class="fit-picture">
             <div class="card-body px-4">
-            <h4 class="card-title">Titulo ${postCreated.getDataValue("title")}</h4>
-            <p class="card-text">${postCreated.getDataValue("body")}
+            <h4 class="card-title">Titulo ${createdPost.getDataValue("title")}</h4>
+            <p class="card-text">${createdPost.getDataValue("body")}
             </p>
               <div class="row">
                   <div class="col ">
-                    <a href="https://tp-frontend.vercel.app/PostAuthor/${postCreated.getDataValue("id")}" class="btn btn-primary text-white " >Leer más</a>
+                    <a href="https://tp-frontend.vercel.app/PostAuthor/${createdPost.getDataValue("id")}" class="btn btn-primary text-white " >Leer más</a>
                   </div>
                </div>
               </div>
@@ -161,7 +163,7 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
             </body>
           </html>`,
         };
-        transporter.sendMail(mailOptions, (err: any, info: any) => {
+        transporter.sendMail(mailOptions, (err) => {
           if (err) {
             console.log("error");
           }
@@ -171,14 +173,12 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
   }
 };
 
-const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Response<MessageResponse<unknown>>) => {
+const updatePosts = async (req: Request<IdParams, unknown, updatePostsRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
-    let img;
-    if ((req as any).files?.["myImage"] !== undefined) {
-       img = (req as any).files["myImage"][0];
-    }
+    const files = (req as unknown as AuthenticatedRequest & { files?: Record<string, { path: string }[]> }).files;
+    const img = files?.["myImage"]?.[0];
     if (Posts) {
       if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
         return res.status(403).json(MessageResponse.Forbidden);
@@ -242,7 +242,7 @@ const deletePosts = async (req: Request<IdParams>, res: Response<MessageResponse
 const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
     const PostsID = req.params.id;
-    const response: any = await models.Posts.findByPk(PostsID, {
+    const response = await models.Posts.findByPk(PostsID, {
       include: [
         {
           model: models.User,

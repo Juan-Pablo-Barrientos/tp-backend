@@ -29,7 +29,7 @@ const getAllCities = async (req: Request, res: Response<MessageResponse<unknown>
   }
 };
 
-const addCities = async (req: Request<{},{},addCitiesRequest>, res: Response<MessageResponse<unknown>>) => {
+const addCities = async (req: Request<Record<string, string>, unknown, addCitiesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const name = req.body.name;
     const provinceId = req.body.provinceId;
@@ -46,13 +46,13 @@ const addCities = async (req: Request<{},{},addCitiesRequest>, res: Response<Mes
     }
     const cityInstance = models.Cities.build(req.body);
     await cityInstance.save();
-    res.status(200).json(MessageResponse.Ok(cityInstance));
+    res.status(201).json(MessageResponse.Ok(cityInstance));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
 
-const updateCities = async (req: Request<IdParams,{},updateCitiesRequest>, res: Response<MessageResponse<unknown>>) => {
+const updateCities = async (req: Request<IdParams, unknown, updateCitiesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const citiesID = req.params.id;
     const cityInstance = await models.Cities.findByPk(citiesID);

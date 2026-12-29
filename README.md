@@ -41,7 +41,7 @@ Provinces
 * **Id**
 * Name
 
-Cities (`/api/city`; solo `GET /` cableado, sin alta/edición/baja):
+Cities (`/api/city`):
 
 * **Id**
 * Name
@@ -123,9 +123,16 @@ El frontend EJS servido por este mismo proceso (`src/core/views/body/`) **no lee
 | Editar (`GET /posts/edit/:id`) | precarga con `GET /api/posts/:id/autor` y guarda con `PUT /api/posts/:id` (multipart) | Edición de noticia |
 | Borrar (botón en el detalle) | `DELETE /api/posts/:id` | Baja de noticia |
 
-Auth: las lecturas (`GET` de posts/categories/provinces/weather) son públicas — `publicReads` en `src/presentation/routes/index.ts` — porque el diario se lee sin login, igual que `tp-frontend` (Angular). Las escrituras de posts exigen `Authorization: Bearer <JWT>` de rol `Author`/`Admin` (se toma de `localStorage.token`); sin token responden 401 y sin rol 403. El autor de un post nuevo es el `id_user` del JWT (el servidor ignora cualquier `userId` del cliente) y solo el dueño o un `Admin` puede editar/borrar. El `User` embebido en las lecturas públicas nunca expone `password`, `email` ni `phoneNumber`. `GET /api/weather/currentWeather` y `/forecast` son públicos; la `WEATHERAPIKEY` ya no se expone por ningún endpoint.
+Auth: las lecturas (`GET` de posts/categories/provinces/polls/weather) son públicas — `publicReads` en `src/presentation/routes/index.ts` — porque el diario se lee sin login, igual que `tp-frontend` (Angular). Las escrituras de posts exigen `Authorization: Bearer <JWT>` de rol `Author`/`Admin` (se toma de `localStorage.token`); sin token responden 401 y sin rol 403. El autor de un post nuevo es el `id_user` del JWT (el servidor ignora cualquier `userId` del cliente) y solo el dueño o un `Admin` puede editar/borrar. El `User` embebido en las lecturas públicas nunca expone `password`, `email` ni `phoneNumber`. `GET /api/weather/currentWeather` y `/forecast` son públicos; la `WEATHERAPIKEY` ya no se expone por ningún endpoint.
 
 Verificación para la defensa: `npx tsc --noEmit` (exit 0), levantar con `npm run build && npm start`, abrir `/home`, y en DevTools → Network se ven `GET /api/posts` y, al clickear una noticia, `GET /api/posts/:id/autor`.
+
+## B8 — Correcciones de calidad y diseño de API
+
+* Escrituras de catálogos (categorías, provincias, ciudades), encuestas, valores de encuesta y precios de suscripción: solo rol `Admin` (las lecturas de categorías, provincias y encuestas son públicas). Las altas devuelven `201`.
+* Cableado completo de rutas: `poll_values` (`GET /`, `PUT /:id`, `DELETE /:id`), `cities` (`GET /:id`, `POST`, `PUT`, `DELETE`) y `subscription_prices` (`GET /`, `DELETE /:effectiveDate`). Corregido el bug de `getPriceByDate` (buscaba `req.params` completo en vez de `:effectiveDate`) y el contrato de alta (ahora `effectiveDate` + `price`, como el modelo).
+* Contraseñas: hash PBKDF2-SHA256 con salt por contraseña (`src/auth/password.ts`), columna ensanchada a 255 (migración `20261229230000-widen-user-password`: ejecutar en bases existentes). El login acepta las contraseñas legacy en texto plano y las actualiza al formato hasheado; las respuestas de usuario ya no incluyen `password` y `changePassword` espera el `update`.
+* ESLint: corregidas las rutas de `ignores` (JS vendoreado en `resources/` y migrations/seeders fuera de alcance) y los tipos `any`/`{}`/`require` de los controllers: de 518 errores a 0 (`npx tsc --noEmit` exit 0).
 
 ## Entrega final (B7)
 
