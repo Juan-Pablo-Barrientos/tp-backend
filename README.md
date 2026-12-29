@@ -104,3 +104,10 @@ El frontend EJS servido por este mismo proceso (`src/core/views/body/`) **no lee
 Auth: las lecturas (`GET` de posts/categories/provinces/weather) son públicas — `publicReads` en `src/presentation/routes/index.ts` — porque el diario se lee sin login, igual que `tp-frontend` (Angular). Las escrituras de posts exigen `Authorization: Bearer <JWT>` de rol `Author`/`Admin` (se toma de `localStorage.token`); sin token responden 401 y sin rol 403. El autor de un post nuevo es el `id_user` del JWT (el servidor ignora cualquier `userId` del cliente) y solo el dueño o un `Admin` puede editar/borrar. El `User` embebido en las lecturas públicas nunca expone `password`, `email` ni `phoneNumber`. `GET /api/weather/currentWeather` y `/forecast` son públicos; la `WEATHERAPIKEY` ya no se expone por ningún endpoint.
 
 Verificación para la defensa: `npx tsc --noEmit` (exit 0), levantar con `npm run build && npm start`, abrir `/home`, y en DevTools → Network se ven `GET /api/posts` y, al clickear una noticia, `GET /api/posts/:id/autor`.
+
+## Entrega final (B7)
+
+* Tag anotado: `v1.0.1` (coincide con `version` de `package.json`), creado sobre este commit.
+* URL del tag: https://github.com/Juan-Pablo-Barrientos/tp-backend/releases/tag/v1.0.1
+* Esa URL es la que debe enviarse por email y Telegram a los profesores para la entrega final.
+* Verificación local: `git ls-remote --tags origin v1.0.1` y `git show v1.0.1`.
