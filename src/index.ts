@@ -37,6 +37,10 @@ app.use("/api/", routesIndex);
 app.use("/", routesNavigation);
 app.use(express.static(resourcesDir));
 
-app.listen(port, () => {
-  console.log(`⚡️[server]: Server is running at http://localhost:${port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`⚡️[server]: Server is running at http://localhost:${port}`);
+  });
+}
+
+export default app;

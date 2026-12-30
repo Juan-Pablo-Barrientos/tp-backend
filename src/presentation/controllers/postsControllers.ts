@@ -23,6 +23,15 @@ cloudinary.config({
   secure: process.env.SECURE === "true",
 });
 
+// Subida desde memoria (multer memoryStorage): sin archivo en disco en serverless.
+const uploadToCloudinary = (buffer: any, options: any) =>
+  new Promise<any>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (err: any, result: any) =>
+      err ? reject(err) : resolve(result),
+    );
+    stream.end(buffer);
+  });
+
 const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
   port: 465,
@@ -106,10 +115,11 @@ const addPosts = async (req: Request<Record<string, string>, unknown, addPostsRe
   }
   post.userId = authUser.id_user;
   post.clicks = 0;
-  post.postDate = Sequelize.cast(new Date(), "datetime");
+  // Date directo: Sequelize lo serializa por dialecto (el CAST ... AS datetime no existe en Postgres)
+  post.postDate = new Date();
   let postCreated: { getDataValue(name: string): unknown } | null = null;
   try {
-    const files = (req as AuthenticatedRequest & { files?: Record<string, { path: string }[]> }).files;
+    const files = (req as AuthenticatedRequest & { files?: Record<string, { buffer: Buffer }[]> }).files;
     const img = files?.["myImage"]?.[0];
     if (!img) {
       return res.status(400).json(MessageResponse.Error("image is required"));
@@ -119,7 +129,7 @@ const addPosts = async (req: Request<Record<string, string>, unknown, addPostsRe
       unique_filename: false,
       overwrite: true,
     };
-    const result = await cloudinary.uploader.upload(img.path, options);
+    const result = await uploadToCloudinary(img.buffer, options);
     post.path_img = result.secure_url;
     postCreated = await models.Posts.create(post);
     return res.status(201).send(postCreated as unknown as MessageResponse<unknown>);
@@ -177,7 +187,7 @@ const updatePosts = async (req: Request<IdParams, unknown, updatePostsRequest>, 
   try {
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
-    const files = (req as unknown as AuthenticatedRequest & { files?: Record<string, { path: string }[]> }).files;
+    const files = (req as unknown as AuthenticatedRequest & { files?: Record<string, { buffer: Buffer }[]> }).files;
     const img = files?.["myImage"]?.[0];
     if (Posts) {
       if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
@@ -189,7 +199,7 @@ const updatePosts = async (req: Request<IdParams, unknown, updatePostsRequest>, 
           unique_filename: false,
           overwrite: true,
         };
-        const result = await cloudinary.uploader.upload(img.path, options);
+        const result = await uploadToCloudinary(img.buffer, options);
         Posts.set({
           path_img: result.secure_url,
         });
@@ -282,8 +292,8 @@ const getMostClickedPosts = async (req: Request, res: Response<MessageResponse<u
       order: [["clicks", "DESC"]],
       where: {
         postDate: {
-          [Op.gt]: Sequelize.cast(minusWeek, "datetime"),
-          [Op.lt]: Sequelize.cast(now, "datetime"),
+          [Op.gt]: minusWeek,
+          [Op.lt]: now,
         },
       },
     });

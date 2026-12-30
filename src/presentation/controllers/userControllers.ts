@@ -28,6 +28,15 @@ cloudinary.config({
   secure: process.env.SECURE === "true",
 });
 
+// Subida desde memoria (multer memoryStorage): sin archivo en disco en serverless.
+const uploadToCloudinary = (buffer: any, options: any) =>
+  new Promise<any>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (err: any, result: any) =>
+      err ? reject(err) : resolve(result),
+    );
+    stream.end(buffer);
+  });
+
 const getUserById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
     const userID = req.params.id;
@@ -188,8 +197,8 @@ const updateUser = async (req: Request<IdParams, unknown, updateUserRequest>, re
   try {
     const userID = req.params.id;
     const user = await models.User.findByPk(userID);
-    let img: { path: string } | undefined;
-    const files = req.files as Record<string, { path: string }[]> | undefined;
+    let img: { buffer: Buffer } | undefined;
+    const files = req.files as Record<string, { buffer: Buffer }[]> | undefined;
     if (files && Object.keys(files).length !== 0) {
       img = files["myImage"][0];
     }
@@ -199,7 +208,7 @@ const updateUser = async (req: Request<IdParams, unknown, updateUserRequest>, re
         unique_filename: false,
         overwrite: true,
       };
-      const result = await cloudinary.uploader.upload(img.path, options);
+      const result = await uploadToCloudinary(img.buffer, options);
       req.body.path_img = result.secure_url;
     }
     if (user) {
@@ -315,7 +324,7 @@ const loginRepository = async (usernPass: loginRequest) => {
       "role",
       "phoneNumber",
       "subscribed",
-      "Bio",
+      "bio",
       "password",
       "email",
     ],
