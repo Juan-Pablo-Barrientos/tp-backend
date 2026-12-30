@@ -4,6 +4,7 @@ import { NextFunction, Request, Response } from "express";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import process from "node:process";
 import { hashPassword, isHashedPassword, verifyPassword } from "../../auth/password";
+import { AuthenticatedRequest } from "../../auth/interfaces/authenticated_request.interface";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addUserRequest } from "../../contracts/requests/user/addUser.request";
@@ -29,10 +30,16 @@ cloudinary.config({
 });
 
 // Subida desde memoria (multer memoryStorage): sin archivo en disco en serverless.
-const uploadToCloudinary = (buffer: any, options: any) =>
-  new Promise<any>((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(options, (err: any, result: any) =>
-      err ? reject(err) : resolve(result),
+interface UploadStreamOptions {
+  use_filename?: boolean;
+  unique_filename?: boolean;
+  overwrite?: boolean;
+}
+type UploadStreamResult = Awaited<ReturnType<typeof cloudinary.uploader.upload>>;
+const uploadToCloudinary = (buffer: Buffer, options: UploadStreamOptions) =>
+  new Promise<UploadStreamResult>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (err, result) =>
+      err || !result ? reject(err ?? new Error("Cloudinary upload failed")) : resolve(result),
     );
     stream.end(buffer);
   });
@@ -61,7 +68,7 @@ const withoutPassword = (user: { toJSON(): Record<string, unknown> }): Record<st
 
 const changePassword = async (req: Request<Record<string, string>, unknown, changePasswordRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
-    const { id, newPassword, oldPassword } = req.body;
+    const { newPassword, oldPassword } = req.body;
     if (!newPassword) {
       return res
         .status(400)
@@ -72,12 +79,22 @@ const changePassword = async (req: Request<Record<string, string>, unknown, chan
         .status(400)
         .json({ msg: "old password field is required.", error: true });
     }
-    if (!id) {
-      return res
-        .status(400)
-        .json({ msg: "userId field is required.", error: true });
+    // La identidad sale del JWT (la ruta ya paso authenticateJWT), no de un
+    // id que mande el body: antes cualquier usuario podia cambiar la
+    // password de otro conociendo la suya... y el front Angular manda
+    // `userId`, que el campo `id` requerido ni siquiera aceptaba.
+    // Solo un Admin puede actuar sobre otra cuenta, indicandola por body.
+    const authUser = (req as AuthenticatedRequest).user;
+    if (!authUser) {
+      return res.status(401).json(MessageResponse.Forbidden);
     }
-    const response = await models.User.findByPk(id);
+    const claimedId = req.body.id ?? req.body.userId;
+    const isAdmin = authUser.role === "Admin";
+    if (claimedId != null && Number(claimedId) !== authUser.id_user && !isAdmin) {
+      return res.status(403).json(MessageResponse.Forbidden);
+    }
+    const targetId = isAdmin && claimedId != null ? Number(claimedId) : authUser.id_user;
+    const response = await models.User.findByPk(targetId);
     if (response != null) {
       if (verifyPassword(oldPassword, String(response.getDataValue("password")))) {
         await response.update({ password: hashPassword(newPassword) });
@@ -138,10 +155,33 @@ const emailExist = async (req: Request<emailxistRequest>, res: Response) => {
   }
 };
 
+const USER_ROLES = ["Client", "Author", "Admin"] as const;
+
+// El registro publico no puede auto-asignarse un rol privilegiado: sin un
+// JWT de Admin valido el rol queda forzado a Client (se ignora el del body;
+// el front Angular manda "Client"). Solo un Admin autenticado puede crear
+// usuarios con otro rol, y debe ser uno valido.
+const resolveRegistrationRole = (req: Request, requestedRole: string | undefined): string | null => {
+  const authHeader = req.headers.authorization;
+  const authSecret = process.env.AUTH_SECRET;
+  if (authHeader?.toLowerCase().startsWith("bearer ") && authSecret) {
+    try {
+      const payload = jwt.verify(authHeader.split(" ")[1], authSecret);
+      if (typeof payload !== "string" && payload.role === "Admin" && typeof payload.id_user === "number") {
+        const role = requestedRole ?? "Client";
+        return (USER_ROLES as readonly string[]).includes(role) ? role : null;
+      }
+    } catch {
+      // token invalido: se trata como registro anonimo (rol Client)
+    }
+  }
+  return "Client";
+};
+
 const addUser = async (req: Request<Record<string, string>, unknown, addUserRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
-    const { name, surname, username, password, role, email, phoneNumber } =
-      req.body;
+    const { name, surname, username, password, email, phoneNumber } = req.body;
+    const role = resolveRegistrationRole(req, req.body.role);
 
     if (!name) {
       return res
@@ -171,7 +211,7 @@ const addUser = async (req: Request<Record<string, string>, unknown, addUserRequ
     if (!role) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("role field is required."));
+        .json(MessageResponse.Ok("invalid role field."));
     }
     if (!phoneNumber) {
       return res
@@ -183,7 +223,21 @@ const addUser = async (req: Request<Record<string, string>, unknown, addUserRequ
     });
 
     if (alreadyExistingUser === null) {
-      const userInstance = models.User.build({ ...req.body, password: hashPassword(password) });
+      // Allowlist explicita (sin spread del body): nada de id/postPermission/
+      // subscribed forzados por el cliente mas alla de estos campos.
+      const optional = req.body as addUserRequest & { subscribed?: boolean; bio?: string; path_img?: string };
+      const userInstance = models.User.build({
+        name,
+        surname,
+        username,
+        email,
+        phoneNumber,
+        role,
+        subscribed: optional.subscribed,
+        bio: optional.bio,
+        path_img: optional.path_img,
+        password: hashPassword(password),
+      });
       await userInstance.save();
       res.status(200).json(MessageResponse.Ok(withoutPassword(userInstance)));
     } else {

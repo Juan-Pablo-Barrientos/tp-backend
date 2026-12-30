@@ -22,4 +22,7 @@ router.get("/", postsControllers.getAllPosts);
 router.put<{ id: string }>("/:id", authorizeRoles(["Author", "Admin"]), multerConfig, postsControllers.updatePosts);
 router.delete<{ id: string }>("/:id", authorizeRoles(["Author", "Admin"]), postsControllers.deletePosts);
 router.get("/:id/autor", postsControllers.getPostsByIdWithAuthor);
+// Vista explicita (POST publico, excepcion en publicReads): suma un click.
+// El GET de detalle ya no incrementa el contador al leer.
+router.post("/:id/view", postsControllers.registerPostView);
 export default router;
