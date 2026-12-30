@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
     surname VARCHAR(200),
     "postPermission" BOOLEAN,
     username VARCHAR(45) NOT NULL,
-    password VARCHAR(45) NOT NULL,
+    password VARCHAR(255) NOT NULL, -- hash pbkdf2 (migración 20261229230000)
     role VARCHAR(45) NOT NULL,
     "phoneNumber" VARCHAR(45),
     subscribed BOOLEAN,

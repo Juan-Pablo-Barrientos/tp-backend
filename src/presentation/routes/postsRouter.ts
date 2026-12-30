@@ -1,4 +1,5 @@
 import express from "express";
+import { authorizeRoles } from "../../auth/middlewares/authorize.middleware";
 import * as postsControllers from "../controllers/postsControllers";
 const router = express.Router();
 import multer from "multer";
@@ -9,12 +10,16 @@ const upload = multer({
 });
 const multerConfig = upload.fields([{ name: "myImage", maxCount: 1 }]);
 
-router.post("/", multerConfig, postsControllers.addPosts);
+// Escrituras: JWT (publicReads ya autenticó) + rol Autor/Admin. La
+// propiedad (owner o Admin) se chequea en el controller.
+router.post("/", authorizeRoles(["Author", "Admin"]), multerConfig, postsControllers.addPosts);
 router.get("/mostClicked", postsControllers.getMostClickedPosts);
 router.get("/:id", postsControllers.getPostsById);
 router.get("/", postsControllers.getAllPosts);
-// as any: Express 5 tipa params como ParamsDictionary y choca con Request<IdParams> del controller
-router.put("/:id", multerConfig, postsControllers.updatePosts as any);
-router.delete("/:id", postsControllers.deletePosts);
+// P=IdParams explicito: sin el generico, Express infiere ParamsDictionary
+// (sin `id` requerido) y el handler tipado no compila (TS2769, era el error
+// de tsc que marcaba la auditoria). Ver contracts/common/id_param.ts.
+router.put<{ id: string }>("/:id", authorizeRoles(["Author", "Admin"]), multerConfig, postsControllers.updatePosts);
+router.delete<{ id: string }>("/:id", authorizeRoles(["Author", "Admin"]), postsControllers.deletePosts);
 router.get("/:id/autor", postsControllers.getPostsByIdWithAuthor);
 export default router;

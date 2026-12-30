@@ -96,7 +96,7 @@ const getAllPolls = async (req: Request, res: Response<MessageResponse<unknown>>
   }
 };
 
-const addPolls = async (req: Request<{},{},addPollsRequest>, res: Response<MessageResponse<unknown>>) => {
+const addPolls = async (req: Request<Record<string, string>, unknown, addPollsRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const { categoryId, description, pollDate } = req.body;
     if (!categoryId) {
@@ -122,13 +122,13 @@ const addPolls = async (req: Request<{},{},addPollsRequest>, res: Response<Messa
       const PollsInstance = await models.Polls.create(req.body, {
         include: [models.PollValues],
       });
-      res.status(200).json(MessageResponse.Ok(PollsInstance));
+      res.status(201).json(MessageResponse.Ok(PollsInstance));
     }
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
-const updatePolls = async (req: Request<IdParams,{},updatePollsRequest>, res: Response<MessageResponse<unknown>>) => {
+const updatePolls = async (req: Request<IdParams, unknown, updatePollsRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const PollsID = req.params.id;
     const Polls = await models.Polls.findByPk(PollsID);
@@ -143,7 +143,7 @@ const updatePolls = async (req: Request<IdParams,{},updatePollsRequest>, res: Re
       }
       await Polls.update(req.body);
       if (Array.isArray(PollValues)) {
-        for (const pollValueInstance of PollValues as any[]) {
+        for (const pollValueInstance of PollValues as unknown as { id?: unknown; PollId?: unknown; description?: unknown }[]) {
           const id = Number(pollValueInstance?.id);
           const hasValidId = Number.isInteger(id) && id > 0;
           const description = pollValueInstance?.description;

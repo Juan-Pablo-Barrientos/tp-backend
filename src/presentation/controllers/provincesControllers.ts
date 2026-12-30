@@ -29,7 +29,7 @@ const getAllProvinces = async (req: Request, res: Response<MessageResponse<unkno
   }
 };
 
-const addProvinces = async (req: Request<{},{},addProvinceRequest>, res: Response<MessageResponse<unknown>>) => {
+const addProvinces = async (req: Request<Record<string, string>, unknown, addProvinceRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const name = req.body.name;
 
@@ -38,12 +38,12 @@ const addProvinces = async (req: Request<{},{},addProvinceRequest>, res: Respons
     }
     const provinceInstance = models.Provinces.build(req.body);
     await provinceInstance.save();
-    res.status(200).json(MessageResponse.Ok(provinceInstance));
+    res.status(201).json(MessageResponse.Ok(provinceInstance));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
-const updateProvinces = async (req: Request<IdParams,{},updateProvinceRequest>, res: Response<MessageResponse<unknown>>) => {
+const updateProvinces = async (req: Request<IdParams, unknown, updateProvinceRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const provincesID = req.params.id;
     const province = await models.Provinces.findByPk(provincesID);

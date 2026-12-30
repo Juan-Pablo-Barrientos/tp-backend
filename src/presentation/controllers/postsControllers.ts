@@ -1,16 +1,18 @@
 import { NextFunction, Request, Response } from "express";
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
+import { v2 as cloudinary } from "cloudinary";
+import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+import { AuthenticatedRequest } from "../../auth/interfaces/authenticated_request.interface";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addPostsRequest } from "../../contracts/requests/posts/addPosts.request";
 import { updatePostsRequest } from "../../contracts/requests/posts/updatePosts.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
-const cloudinary = require("cloudinary").v2;
-const nodemailer = require("nodemailer");
-require("dotenv").config({ path: `.env.${process.env.ENV}` });
+dotenv.config({ path: `.env.${process.env.ENV}` });
 // .env (gitignored) manda sobre los placeholders de .env.<ENV>, pero solo en claves Cloudinary: un override global pisaría PORT del entorno.
-const localEnv = require("dotenv").config({ path: ".env" }).parsed || {};
+const localEnv = dotenv.config({ path: ".env" }).parsed || {};
 for (const k of ["CLOUD_NAME", "API_KEY", "API_SECRET", "SECURE"]) {
   if (localEnv[k] !== undefined) process.env[k] = localEnv[k];
 }
@@ -39,6 +41,15 @@ const transporter = nodemailer.createTransport({
     pass: process.env.PASS_EMAIL,
   },
 });
+
+// Las lecturas de posts son públicas (publicReads): el User embebido nunca
+// debe exponer password (texto plano en DB) ni datos de contacto.
+const publicUserAttributes = { exclude: ["password", "email", "phoneNumber"] };
+
+const isOwnerOrAdmin = (req: AuthenticatedRequest, ownerId: unknown) => {
+  const user = req.user;
+  return !!user && (user.role === "Admin" || user.id_user === Number(ownerId));
+};
 
 const getPostsById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -79,6 +90,7 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
       include: [
         {
           model: models.User,
+          attributes: publicUserAttributes,
         },
         {
           model: models.Categories,
@@ -87,7 +99,6 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     return res.status(200).json(MessageResponse.Ok(response));
   } catch (error) {
@@ -95,14 +106,21 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
   }
 };
 
-const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
-  const post = req.body;
+const addPosts = async (req: Request<Record<string, string>, unknown, addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
+  const post = req.body as addPostsRequest & { userId?: number; clicks?: number; postDate?: unknown; path_img?: string };
+  // El autor es el usuario del JWT, nunca el userId que mande el cliente.
+  const authUser = (req as AuthenticatedRequest).user;
+  if (!authUser) {
+    return res.status(401).json(MessageResponse.Forbidden);
+  }
+  post.userId = authUser.id_user;
   post.clicks = 0;
   // Date directo: Sequelize lo serializa por dialecto (el CAST ... AS datetime no existe en Postgres)
   post.postDate = new Date();
-  let postCreated: any = null;
+  let postCreated: { getDataValue(name: string): unknown } | null = null;
   try {
-    const img = (req as any).files?.["myImage"]?.[0];
+    const files = (req as AuthenticatedRequest & { files?: Record<string, { buffer: Buffer }[]> }).files;
+    const img = files?.["myImage"]?.[0];
     if (!img) {
       return res.status(400).json(MessageResponse.Error("image is required"));
     }
@@ -114,19 +132,20 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
     const result = await uploadToCloudinary(img.buffer, options);
     post.path_img = result.secure_url;
     postCreated = await models.Posts.create(post);
-    return res.status(201).send(postCreated);
+    return res.status(201).send(postCreated as unknown as MessageResponse<unknown>);
   } catch (error) {
     return next(error);
   } finally {
-    if (postCreated) {
+    const createdPost = postCreated;
+    if (createdPost) {
       const subscribedUsers = await models.User.findAll({
         where: { subscribed: true },
       });
-      subscribedUsers.forEach((user: any) => {
-        const mailOptions: any = {
+      subscribedUsers.forEach((user: { getDataValue(name: string): unknown }) => {
+        const mailOptions = {
           from: "Remitente",
           to: `${user.getDataValue("email")}`,
-          subject: `Primicia: ${postCreated.getDataValue("title")}`,
+          subject: `Primicia: ${createdPost.getDataValue("title")}`,
           html: `<!DOCTYPE html>
             <html lang="en">
             <head>
@@ -139,14 +158,14 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
                 }
               </style>
             <div class="" style="width:50%">
-            <img src="${postCreated.getDataValue("path_img")}" class="fit-picture">
+            <img src="${createdPost.getDataValue("path_img")}" class="fit-picture">
             <div class="card-body px-4">
-            <h4 class="card-title">Titulo ${postCreated.getDataValue("title")}</h4>
-            <p class="card-text">${postCreated.getDataValue("body")}
+            <h4 class="card-title">Titulo ${createdPost.getDataValue("title")}</h4>
+            <p class="card-text">${createdPost.getDataValue("body")}
             </p>
               <div class="row">
                   <div class="col ">
-                    <a href="https://tp-frontend.vercel.app/PostAuthor/${postCreated.getDataValue("id")}" class="btn btn-primary text-white " >Leer más</a>
+                    <a href="https://tp-frontend.vercel.app/PostAuthor/${createdPost.getDataValue("id")}" class="btn btn-primary text-white " >Leer más</a>
                   </div>
                </div>
               </div>
@@ -154,7 +173,7 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
             </body>
           </html>`,
         };
-        transporter.sendMail(mailOptions, (err: any, info: any) => {
+        transporter.sendMail(mailOptions, (err) => {
           if (err) {
             console.log("error");
           }
@@ -164,15 +183,16 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
   }
 };
 
-const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Response<MessageResponse<unknown>>) => {
+const updatePosts = async (req: Request<IdParams, unknown, updatePostsRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
-    let img;
-    if ((req as any).files?.["myImage"] !== undefined) {
-       img = (req as any).files["myImage"][0];
-    }
+    const files = (req as unknown as AuthenticatedRequest & { files?: Record<string, { buffer: Buffer }[]> }).files;
+    const img = files?.["myImage"]?.[0];
     if (Posts) {
+      if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
+        return res.status(403).json(MessageResponse.Forbidden);
+      }
       if (img) {
         const options = {
           use_filename: false,
@@ -190,6 +210,15 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
         title: req.body.title,
         body: req.body.body,
       });
+      // Feedback B5: el checkbox de suscripción se enviaba pero el update lo
+      // descartaba. Por multipart llega como string "true"/"false".
+      if (req.body.requiresSubscription !== undefined) {
+        Posts.set({
+          requiresSubscription:
+            req.body.requiresSubscription === true ||
+            (req.body.requiresSubscription as unknown) === "true",
+        });
+      }
       await Posts.save();
       res.status(200).json(MessageResponse.Ok(Posts));
     } else {
@@ -207,6 +236,9 @@ const deletePosts = async (req: Request<IdParams>, res: Response<MessageResponse
     const PostsID = req.params.id;
     const Posts = await models.Posts.findByPk(PostsID);
     if (Posts) {
+      if (!isOwnerOrAdmin(req as unknown as AuthenticatedRequest, Posts.getDataValue("userId"))) {
+        return res.status(403).json(MessageResponse.Forbidden);
+      }
       await Posts.destroy();
          res.status(200).json(MessageResponse.Ok(Posts))
     } else {
@@ -220,10 +252,11 @@ const deletePosts = async (req: Request<IdParams>, res: Response<MessageResponse
 const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
     const PostsID = req.params.id;
-    const response: any = await models.Posts.findByPk(PostsID, {
+    const response = await models.Posts.findByPk(PostsID, {
       include: [
         {
           model: models.User,
+          attributes: publicUserAttributes,
         },
         {
           model: models.Categories,
@@ -232,11 +265,10 @@ const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<Mess
           model: models.Provinces,
         },
       ],
-      paranoid: false,
     });
     if (response) {
       response.clicks += 1;
-      response.save();
+      await response.save();
     }
     if (response != null) {
       return res.status(200).json(MessageResponse.Ok(response));

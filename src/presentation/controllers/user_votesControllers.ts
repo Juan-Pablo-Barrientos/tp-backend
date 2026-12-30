@@ -1,11 +1,11 @@
 import { Request, Response } from "express";
+import { Op } from "sequelize";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addUser_votesRequest } from "../../contracts/requests/user_votes/addUser_votes.request";
 import { updateUser_votesRequest } from "../../contracts/requests/user_votes/updateUser_votes.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
-const { Op } = require("sequelize");
 
 const getUserVotesById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -34,7 +34,7 @@ const getAllUserVotes = async (req: Request, res: Response<MessageResponse<unkno
   }
 };
 
-const addUserVotes = async (req: Request<{},{},addUser_votesRequest>, res: Response<MessageResponse<unknown>>) => {
+const addUserVotes = async (req: Request<Record<string, string>, unknown, addUser_votesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const { userId, pollId, pollValueId } = req.body;
     if (!userId) {
@@ -67,7 +67,7 @@ const addUserVotes = async (req: Request<{},{},addUser_votesRequest>, res: Respo
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
-const updateUserVotes = async (req:Request<IdParams,{},updateUser_votesRequest>,res:Response<MessageResponse<unknown>>) => {
+const updateUserVotes = async (req:Request<IdParams, unknown, updateUser_votesRequest>,res:Response<MessageResponse<unknown>>) => {
   try {
     const userVotesID = req.params.id;
     const userVotes = await models.UserVotes.findByPk(userVotesID);

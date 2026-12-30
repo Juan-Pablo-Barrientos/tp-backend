@@ -29,7 +29,7 @@ const getAllPollValues = async (req: Request<IdParams>, res: Response<MessageRes
   }
 };
 
-const addPollValues = async (req: Request<{},{},addPollValuesRequest>, res: Response<MessageResponse<unknown>>) => {
+const addPollValues = async (req: Request<Record<string, string>, unknown, addPollValuesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const pollId = req.body.pollId;
     const description = req.body.description;
@@ -47,12 +47,12 @@ const addPollValues = async (req: Request<{},{},addPollValuesRequest>, res: Resp
     }
     const pollValuesInstance = models.PollValues.build(req.body);
     await pollValuesInstance.save();
-    res.status(200).json(MessageResponse.Ok(pollValuesInstance));
-  } catch (error) {
+    res.status(201).json(MessageResponse.Ok(pollValuesInstance));
+  } catch {
     return res.status(500).json(MessageResponse.Error("Poll values not found."));
   }
 };
-const updatePollValues = async (req: Request<IdParams,{},updatePollValuesRequest>, res: Response<MessageResponse<unknown>>) => {
+const updatePollValues = async (req: Request<IdParams, unknown, updatePollValuesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const pollValuesID = req.params.id;
     const pollValue = await models.PollValues.findByPk(pollValuesID);

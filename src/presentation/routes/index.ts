@@ -1,8 +1,8 @@
-import express from "express";
+import express, { NextFunction, Request, Response } from "express";
 import { authenticateJWT } from "../../auth/middlewares/authenticateJWT.middleware";
 import categoriesRouter from "./categoriesRouter";
 import cityRouter from "./cityRouter";
-import weatherRouter from "./Navigation/Index";
+import weatherRouter from "./weatherRouter";
 import pollValuesRouter from "./poll_valuesRouter";
 import pollsRouter from "./pollsRouter";
 import postsRouter from "./postsRouter";
@@ -13,17 +13,34 @@ import userRouter from "./userRouter";
 
 const router = express.Router();
 
+// Lecturas públicas, escrituras autenticadas (B5):
+// el diario es público para leer (listado + detalle sin login, igual que
+// lo consume el frontend Angular), pero crear/editar/borrar exige JWT.
+// El frontend EJS de este repo invoca GET /api/posts y
+// GET /api/posts/:id/autor desde el navegador, sin token.
+const publicReads = (req: Request, res: Response, next: NextFunction) => {
+  if (req.method === "GET") {
+    return next();
+  }
+  authenticateJWT(req as never, res, next);
+};
+
 router.use("/users", userRouter);
 
+router.use("/posts", publicReads, postsRouter);
+router.use("/categories", publicReads, categoriesRouter);
+router.use("/provinces", publicReads, provincesRouter);
+// Lectura pública como posts/categories/provinces (la encuesta del día se
+// muestra en la home sin login); escrituras autenticadas + rol Admin.
+router.use("/polls", publicReads, pollsRouter);
+// El clima es lectura pública igual que posts/categories/provinces: el
+// frontend Angular lo pide sin Authorization. Solo expone datos de clima.
+router.use("/weather", publicReads, weatherRouter);
+
 router.use(authenticateJWT);
-router.use("/categories", categoriesRouter);
 router.use("/poll_values", pollValuesRouter);
-router.use("/polls", pollsRouter);
-router.use("/posts", postsRouter);
-router.use("/provinces", provincesRouter);
 router.use("/subscription_prices", subscriptionPricesRouter);
 router.use("/user_votes", userVotesRouter);
 router.use("/city", cityRouter);
-router.use("/weather", weatherRouter);
 
 export default router;
