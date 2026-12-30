@@ -12,7 +12,8 @@ router.post("/", multerConfig, postsControllers.addPosts);
 router.get("/mostClicked", postsControllers.getMostClickedPosts);
 router.get("/:id", postsControllers.getPostsById);
 router.get("/", postsControllers.getAllPosts);
-router.put("/:id", multerConfig, postsControllers.updatePosts);
+// as any: Express 5 tipa params como ParamsDictionary y choca con Request<IdParams> del controller
+router.put("/:id", multerConfig, postsControllers.updatePosts as any);
 router.delete("/:id", postsControllers.deletePosts);
 router.get("/:id/autor", postsControllers.getPostsByIdWithAuthor);
 export default router;

@@ -23,7 +23,8 @@ router.get("/:username/exists", userControllers.userExist);
 router.get("/:email/existemail", userControllers.emailExist);
 router.get("/:id/posts", userControllers.getUserByIdWithPosts);
 router.get("/", authorizeRoles(["Admin"]), userControllers.getAllUser);
-router.put("/:id", multerConfig, userControllers.updateUser);
+// as any: Express 5 tipa params como ParamsDictionary y choca con Request<IdParams> del controller
+router.put("/:id", multerConfig, userControllers.updateUser as any);
 router.delete("/:id", userControllers.deleteUser);
 
 export default router;

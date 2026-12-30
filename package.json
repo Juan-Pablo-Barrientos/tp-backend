@@ -6,7 +6,7 @@
     "scripts": {
         "test": "test",
         "tsc": "tsc",
-        "build": "npm i typescript && npm run tsc",
+        "build": "tsc",
         "start": "node dist/index.js",
         "dev": "concurrently \"npx tsc --watch\" \"nodemon -q dist/index.js\""
     },

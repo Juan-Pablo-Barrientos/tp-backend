@@ -18,6 +18,10 @@ app.use(express.static("./src/views/resources"));
 app.get("/", (req: Request, res: Response) => {
   res.redirect("/Home");
 });
-app.listen(port, () => {
-  console.log(`⚡️[server]: Server is running at http://localhost:${port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`⚡️[server]: Server is running at http://localhost:${port}`);
+  });
+}
+
+export default app;
