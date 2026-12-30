@@ -72,12 +72,12 @@ const changePassword = async (req: Request<Record<string, string>, unknown, chan
     if (!newPassword) {
       return res
         .status(400)
-        .json({ msg: "new password field is required.", error: true });
+        .json(MessageResponse.Error("new password field is required."));
     }
     if (!oldPassword) {
       return res
         .status(400)
-        .json({ msg: "old password field is required.", error: true });
+        .json(MessageResponse.Error("old password field is required."));
     }
     // La identidad sale del JWT (la ruta ya paso authenticateJWT), no de un
     // id que mande el body: antes cualquier usuario podia cambiar la
@@ -100,10 +100,10 @@ const changePassword = async (req: Request<Record<string, string>, unknown, chan
         await response.update({ password: hashPassword(newPassword) });
         return res.status(200).json(MessageResponse.Ok(withoutPassword(response)));
       } else {
-        return res.status(404).json({ msg: `Wrong password.`, error: true });
+        return res.status(404).json(MessageResponse.Error("Wrong password."));
       }
     } else {
-      return res.status(404).json({ msg: `User not found.`, error: true });
+      return res.status(404).json(MessageResponse.Error("User not found."));
     }
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
@@ -166,7 +166,7 @@ const resolveRegistrationRole = (req: Request, requestedRole: string | undefined
   const authSecret = process.env.AUTH_SECRET;
   if (authHeader?.toLowerCase().startsWith("bearer ") && authSecret) {
     try {
-      const payload = jwt.verify(authHeader.split(" ")[1], authSecret);
+      const payload = jwt.verify(authHeader.split(/\s+/)[1], authSecret);
       if (typeof payload !== "string" && payload.role === "Admin" && typeof payload.id_user === "number") {
         const role = requestedRole ?? "Client";
         return (USER_ROLES as readonly string[]).includes(role) ? role : null;
@@ -186,41 +186,41 @@ const addUser = async (req: Request<Record<string, string>, unknown, addUserRequ
     if (!name) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("name field is required."));
+        .json(MessageResponse.Error("name field is required."));
     }
     if (!surname) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("surname field is required."));
+        .json(MessageResponse.Error("surname field is required."));
     }
     if (!username) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("username field is required."));
+        .json(MessageResponse.Error("username field is required."));
     }
     if (!password) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("password field is required."));
+        .json(MessageResponse.Error("password field is required."));
     }
     if (!email) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("email field is required."));
+        .json(MessageResponse.Error("email field is required."));
     }
     if (!role) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("invalid role field."));
+        .json(MessageResponse.Error("invalid role field."));
     }
     if (!phoneNumber) {
       return res
         .status(400)
-        .json(MessageResponse.Ok("phone number field is required."))
+        .json(MessageResponse.Error("phone number field is required."))
     }
-    const alreadyExistingUser = await models.User.findOne({
-      where: { username },
-    });
+    const alreadyExistingUser =
+      (await models.User.findOne({ where: { username } })) ??
+      (await models.User.findOne({ where: { email } }));
 
     if (alreadyExistingUser === null) {
       // Allowlist explicita (sin spread del body): nada de id/postPermission/

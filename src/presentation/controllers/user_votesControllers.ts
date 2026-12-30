@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Op } from "sequelize";
+import { UniqueConstraintError } from "sequelize/lib/errors";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addUser_votesRequest } from "../../contracts/requests/user_votes/addUser_votes.request";
@@ -7,12 +8,40 @@ import { updateUser_votesRequest } from "../../contracts/requests/user_votes/upd
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
 
-const findVoteByUserAndPoll = async (userId: unknown, pollId: unknown) =>
+const findVoteByUserAndPoll = async (
+  userId: unknown,
+  pollId: unknown,
+  options?: { paranoid: boolean },
+) =>
   models.UserVotes.findOne({
     where: {
       [Op.and]: [{ userId: userId }, { pollId: pollId }],
     },
+    ...(options ? { paranoid: options.paranoid } : {}),
   });
+
+// user_votes no tiene columna id (ver supabase/schema.sql): un voto se
+// identifica por la clave compuesta (userId, pollId), que llega en el body
+// o en la query (precedencia unica: body ?? query, para update y delete).
+// El :id de las rutas legadas no se usa.
+const resolveVoteKey = (req: { body?: unknown; query?: unknown }) => {
+  const body = (req.body ?? {}) as { userId?: unknown; pollId?: unknown };
+  const query = (req.query ?? {}) as { userId?: unknown; pollId?: unknown };
+  const userId = body.userId ?? query.userId;
+  const pollId = body.pollId ?? query.pollId;
+  if (userId == null || pollId == null) {
+    return {
+      error: MessageResponse.Error("userId and pollId fields are required."),
+    };
+  }
+  return { userId, pollId };
+};
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof UniqueConstraintError ||
+  (error instanceof Error &&
+    (error.name === "SequelizeUniqueConstraintError" ||
+      (error as { parent?: { code?: string } }).parent?.code === "23505"));
 
 // Consulta REST:getOne por query sobre la coleccion (GET /user_votes).
 // El POST /user_votes/getOne historico queda como alias de compatibilidad
@@ -70,16 +99,34 @@ const addUserVotes = async (req: Request<Record<string, string>, unknown, addUse
         .status(400)
         .json(MessageResponse.Error("poll value id field is required."));
     }
-    const response = await models.UserVotes.findOne({
-      where: { pollId, userId },
-    });
+    // Sin lock en memoria: la garantia es el unique(userId,pollId) de la base
+    // sobre filas vivas; si otro voto gana la carrera, el save choca con ese
+    // unique y se concilia sobre la fila ganadora (abajo).
+    const response = await findVoteByUserAndPoll(userId, pollId);
     if (!response) {
       const userVoteInstance = models.UserVotes.build(req.body);
-      await userVoteInstance.save();
-      res.status(200).json(MessageResponse.Ok(userVoteInstance));
+      try {
+        await userVoteInstance.save();
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        const existing = await findVoteByUserAndPoll(userId, pollId, {
+          paranoid: false,
+        });
+        if (!existing) throw error;
+        const deletedAt =
+          typeof existing.getDataValue === "function"
+            ? existing.getDataValue("destroyTime")
+            : (existing as { destroyTime?: unknown }).destroyTime;
+        if (deletedAt != null) {
+          await existing.restore();
+        }
+        await existing.update({ pollValueId });
+        return res.status(200).json(MessageResponse.Ok(existing));
+      }
+      return res.status(200).json(MessageResponse.Ok(userVoteInstance));
     } else {
       await response.update({ pollValueId: pollValueId });
-      res.status(200).json(MessageResponse.Ok(response));
+      return res.status(200).json(MessageResponse.Ok(response));
     }
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
@@ -87,8 +134,11 @@ const addUserVotes = async (req: Request<Record<string, string>, unknown, addUse
 };
 const updateUserVotes = async (req:Request<IdParams, unknown, updateUser_votesRequest>,res:Response<MessageResponse<unknown>>) => {
   try {
-    const userVotesID = req.params.id;
-    const userVotes = await models.UserVotes.findByPk(userVotesID);
+    const voteKey = resolveVoteKey(req);
+    if ("error" in voteKey) {
+      return res.status(400).json(voteKey.error);
+    }
+    const userVotes = await findVoteByUserAndPoll(voteKey.userId, voteKey.pollId);
 
     if (userVotes) {
       userVotes.set(req.body);
@@ -104,17 +154,14 @@ const updateUserVotes = async (req:Request<IdParams, unknown, updateUser_votesRe
 
 const deleteUserVotes = async (req:Request<IdParams>,res:Response<MessageResponse<unknown>>) => {
   try {
-    const userVotesID = req.params.id;
-    const userVotes = await models.UserVotes.findByPk(userVotesID);
+    const voteKey = resolveVoteKey(req);
+    if ("error" in voteKey) {
+      return res.status(400).json(voteKey.error);
+    }
+    const userVotes = await findVoteByUserAndPoll(voteKey.userId, voteKey.pollId);
     if (userVotes) {
       await userVotes.destroy();
-      res
-        .status(200)
-        .json({
-          data: userVotes,
-          error: false,
-          msg: "User vote deleted successfully.",
-        });
+      res.status(200).json(MessageResponse.Ok(userVotes));
     } else {
       res.status(404).json(MessageResponse.Error("User vote not found"));
     }
@@ -130,4 +177,3 @@ export {
   getUserVotesById,
   updateUserVotes
 };
-

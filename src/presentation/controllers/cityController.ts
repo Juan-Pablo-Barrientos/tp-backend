@@ -37,12 +37,12 @@ const addCities = async (req: Request<Record<string, string>, unknown, addCities
     if (!name) {
       return res
         .status(400)
-        .json({ msg: "name field is required.", error: true });
+        .json(MessageResponse.Error("name field is required."));
     }
     if (!provinceId) {
       return res
         .status(400)
-        .json({ msg: "provinceId field is required.", error: true });
+        .json(MessageResponse.Error("provinceId field is required."));
     }
     const cityInstance = models.Cities.build(req.body);
     await cityInstance.save();

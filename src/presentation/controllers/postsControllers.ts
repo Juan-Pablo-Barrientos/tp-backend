@@ -64,7 +64,7 @@ const getPostsById = async (req: Request<IdParams>, res: Response<MessageRespons
     if (response != null) {
       return res.status(200).json(MessageResponse.Ok(response));
     } else {
-      return res.status(404).json({ msg: `Posts not found.`, error: true });
+      return res.status(404).json(MessageResponse.Error("Posts not found."));
     }
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
@@ -144,10 +144,16 @@ const addPosts = async (req: Request<Record<string, string>, unknown, addPostsRe
   } finally {
     const createdPost = postCreated;
     if (createdPost) {
-      const subscribedUsers = await models.User.findAll({
-        where: { subscribed: true },
-      });
-      subscribedUsers.forEach((user: { getDataValue(name: string): unknown }) => {
+      let subscribedUsers: Awaited<ReturnType<typeof models.User.findAll>> | null = null;
+      try {
+        subscribedUsers = await models.User.findAll({
+          where: { subscribed: true },
+        });
+      } catch (error) {
+        // El aviso es accesorio: el 201 ya salió; se registra y no se propaga.
+        console.log("error", error);
+      }
+      subscribedUsers?.forEach((user: { getDataValue(name: string): unknown }) => {
         const mailOptions = {
           from: "Remitente",
           to: `${user.getDataValue("email")}`,

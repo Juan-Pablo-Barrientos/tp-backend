@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { MessageResponse } from "../../auth/responses/Message.response";
 // fetch global de Node (>=18): reemplaza al require("node-fetch") anterior.
 
 // La WEATHERAPIKEY nunca se expone por API (antes GET /api/weather la
@@ -17,7 +18,7 @@ const getCurrentWeather = async (req: Request, res: Response) => {
   if (data != null) {
     return res.status(200).json({ data: data, error: false });
   } else {
-    return res.status(404).json({ msg: `Posts not found.`, error: true });
+    return res.status(404).json(MessageResponse.Error("Posts not found."));
   }
 };
 
@@ -35,7 +36,7 @@ const getForecast = async (req: Request, res: Response) => {
   if (data != null) {
     return res.status(200).json({ data: data, error: false });
   } else {
-    return res.status(404).json({ msg: `Posts not found.`, error: true });
+    return res.status(404).json(MessageResponse.Error("Posts not found."));
   }
 };
 

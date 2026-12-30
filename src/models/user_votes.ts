@@ -9,6 +9,7 @@ const UserVotes = sequelizeORM.define(
   {
     paranoid: true,
     deletedAt: "destroyTime",
+    indexes: [{ unique: true, fields: ["userId", "pollId"], where: { destroyTime: null } }],
   },
 );
 UserVotes.removeAttribute("id");

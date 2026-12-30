@@ -10,11 +10,15 @@ export function authenticateJWT(
   next: NextFunction,
 ): Response | void {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
+  // RFC 6750: esquema Bearer + exactamente un token. Los espacios multiples
+  // tras el esquema se normalizan (User Story 3 del spec); un termino extra
+  // tras el token invalida la credencial.
+  const schemeAndToken = authHeader?.split(/\s+/) ?? [];
+  if (schemeAndToken.length !== 2 || schemeAndToken[0].toLowerCase() !== "bearer" || !schemeAndToken[1]) {
     return res.status(401).json(MessageResponse.Forbidden);
   }
 
-  const token = authHeader.split(" ")[1];
+  const token = schemeAndToken[1];
   const authSecret = process.env.AUTH_SECRET;
   if (!authSecret) {
     return res.status(401).json(MessageResponse.Forbidden);
