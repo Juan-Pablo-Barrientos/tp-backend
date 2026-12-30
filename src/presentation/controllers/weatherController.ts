@@ -15,10 +15,10 @@ const getCurrentWeather = async (req: Request, res: Response) => {
       "&aqi=no",
   );
   const data = await response.json();
-  if (data != null) {
+  if (response.ok && data != null && !data.error) {
     return res.status(200).json({ data: data, error: false });
   } else {
-    return res.status(404).json(MessageResponse.Error("Posts not found."));
+    return res.status(502).json(MessageResponse.Error("Weather service unavailable."));
   }
 };
 
@@ -33,10 +33,10 @@ const getForecast = async (req: Request, res: Response) => {
       "&aqi=no&days=10",
   );
   const data = await response.json();
-  if (data != null) {
+  if (response.ok && data != null && !data.error) {
     return res.status(200).json({ data: data, error: false });
   } else {
-    return res.status(404).json(MessageResponse.Error("Posts not found."));
+    return res.status(502).json(MessageResponse.Error("Weather service unavailable."));
   }
 };
 
