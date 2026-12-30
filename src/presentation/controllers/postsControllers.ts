@@ -21,6 +21,15 @@ cloudinary.config({
   secure: process.env.SECURE === "true",
 });
 
+// Subida desde memoria (multer memoryStorage): sin archivo en disco en serverless.
+const uploadToCloudinary = (buffer: any, options: any) =>
+  new Promise<any>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (err: any, result: any) =>
+      err ? reject(err) : resolve(result),
+    );
+    stream.end(buffer);
+  });
+
 const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
   port: 465,
@@ -102,7 +111,7 @@ const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<Messa
       unique_filename: false,
       overwrite: true,
     };
-    const result = await cloudinary.uploader.upload(img.path, options);
+    const result = await uploadToCloudinary(img.buffer, options);
     post.path_img = result.secure_url;
     postCreated = await models.Posts.create(post);
     return res.status(201).send(postCreated);
@@ -170,7 +179,7 @@ const updatePosts = async (req: Request<IdParams,{},updatePostsRequest>, res: Re
           unique_filename: false,
           overwrite: true,
         };
-        const result = await cloudinary.uploader.upload(img.path, options);
+        const result = await uploadToCloudinary(img.buffer, options);
         Posts.set({
           path_img: result.secure_url,
         });

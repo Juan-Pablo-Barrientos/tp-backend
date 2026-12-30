@@ -12,7 +12,7 @@ INSERT INTO categories (id, name) VALUES
   (1, 'Politica'), (2, 'Economia'), (3, 'Tecnologia'), (4, 'Deportes')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO province (id, name) VALUES
+INSERT INTO provinces (id, name) VALUES
   (1, 'Buenos Aires'), (2, 'Cordoba'), (3, 'Santa Fe')
 ON CONFLICT (id) DO NOTHING;
 
@@ -54,7 +54,7 @@ WHERE NOT EXISTS (
 -- Tras insertar ids explicitos, avanzar las secuencias IDENTITY.
 SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1));
 SELECT setval(pg_get_serial_sequence('categories', 'id'), COALESCE((SELECT MAX(id) FROM categories), 1));
-SELECT setval(pg_get_serial_sequence('province', 'id'), COALESCE((SELECT MAX(id) FROM province), 1));
+SELECT setval(pg_get_serial_sequence('provinces', 'id'), COALESCE((SELECT MAX(id) FROM provinces), 1));
 SELECT setval(pg_get_serial_sequence('"Cities"', 'id'), COALESCE((SELECT MAX(id) FROM "Cities"), 1));
 SELECT setval(pg_get_serial_sequence('"Polls"', 'id'), COALESCE((SELECT MAX(id) FROM "Polls"), 1));
 SELECT setval(pg_get_serial_sequence('poll_values', 'id'), COALESCE((SELECT MAX(id) FROM poll_values), 1));

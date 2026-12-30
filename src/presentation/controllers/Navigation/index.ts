@@ -1,5 +1,5 @@
 import * as models from "../../../models/index";
-const fetch = require("node-fetch");
+// fetch global de Node >=18: el paquete node-fetch v3 es ESM-only y rompe el require en CJS (Vercel).
 
 const homeRender = async (req: any, res: any) => {
   const posts = await models.Posts.findAll({

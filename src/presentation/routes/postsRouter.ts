@@ -2,8 +2,9 @@ import express from "express";
 import * as postsControllers from "../controllers/postsControllers";
 const router = express.Router();
 import multer from "multer";
+// memoryStorage: el disco de serverless es read-only (mkdir public/images tiraba EROFS al importar).
 const upload = multer({
-  dest: "public/images",
+  storage: multer.memoryStorage(),
   limits: { fieldSize: 50 * 1024 * 1024 },
 });
 const multerConfig = upload.fields([{ name: "myImage", maxCount: 1 }]);
