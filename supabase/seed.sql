@@ -43,7 +43,7 @@ INSERT INTO "Posts" (id, title, body, "requiresSubscription", path_img, clicks, 
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO user_votes ("pollId", "pollValueId", "userId")
-SELECT v.pollId, v.pollValueId, v.userId FROM (VALUES
+SELECT v."pollId", v."pollValueId", v."userId" FROM (VALUES
   (1, 1, 1), (1, 2, 2), (1, 1, 3), (2, 4, 1), (2, 5, 2)
 ) AS v("pollId", "pollValueId", "userId")
 WHERE NOT EXISTS (
@@ -55,7 +55,7 @@ WHERE NOT EXISTS (
 SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1));
 SELECT setval(pg_get_serial_sequence('categories', 'id'), COALESCE((SELECT MAX(id) FROM categories), 1));
 SELECT setval(pg_get_serial_sequence('province', 'id'), COALESCE((SELECT MAX(id) FROM province), 1));
-SELECT setval(pg_get_serial_sequence('Cities', 'id'), COALESCE((SELECT MAX(id) FROM "Cities"), 1));
-SELECT setval(pg_get_serial_sequence('Polls', 'id'), COALESCE((SELECT MAX(id) FROM "Polls"), 1));
+SELECT setval(pg_get_serial_sequence('"Cities"', 'id'), COALESCE((SELECT MAX(id) FROM "Cities"), 1));
+SELECT setval(pg_get_serial_sequence('"Polls"', 'id'), COALESCE((SELECT MAX(id) FROM "Polls"), 1));
 SELECT setval(pg_get_serial_sequence('poll_values', 'id'), COALESCE((SELECT MAX(id) FROM poll_values), 1));
-SELECT setval(pg_get_serial_sequence('Posts', 'id'), COALESCE((SELECT MAX(id) FROM "Posts"), 1));
+SELECT setval(pg_get_serial_sequence('"Posts"', 'id'), COALESCE((SELECT MAX(id) FROM "Posts"), 1));
