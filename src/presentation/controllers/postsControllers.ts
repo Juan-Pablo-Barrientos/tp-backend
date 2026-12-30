@@ -6,7 +6,6 @@ import { addPostsRequest } from "../../contracts/requests/posts/addPosts.request
 import { updatePostsRequest } from "../../contracts/requests/posts/updatePosts.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
-const Sequelize = require("sequelize");
 const cloudinary = require("cloudinary").v2;
 const nodemailer = require("nodemailer");
 require("dotenv").config({ path: `.env.${process.env.ENV}` });
@@ -90,7 +89,8 @@ const getAllPosts = async (req: Request, res: Response<MessageResponse<unknown>>
 const addPosts = async (req: Request<{},{},addPostsRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
   const post = req.body;
   post.clicks = 0;
-  post.postDate = Sequelize.cast(new Date(), "datetime");
+  // Date directo: Sequelize lo serializa por dialecto (el CAST ... AS datetime no existe en Postgres)
+  post.postDate = new Date();
   let postCreated: any = null;
   try {
     const img = (req as any).files?.["myImage"]?.[0];
@@ -251,8 +251,8 @@ const getMostClickedPosts = async (req: Request, res: Response<MessageResponse<u
       order: [["clicks", "DESC"]],
       where: {
         postDate: {
-          [Op.gt]: Sequelize.cast(minusWeek, "datetime"),
-          [Op.lt]: Sequelize.cast(now, "datetime"),
+          [Op.gt]: minusWeek,
+          [Op.lt]: now,
         },
       },
     });

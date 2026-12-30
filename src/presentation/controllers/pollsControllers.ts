@@ -5,7 +5,11 @@ import { IdParams } from "../../contracts/common/id_param";
 import { addPollsRequest } from "../../contracts/requests/polls/addPolls.request";
 import { updatePollsRequest } from "../../contracts/requests/polls/updatePolls.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
+import sequelizeORM from "../../infrastructure/connection";
 import * as models from "../../models/index";
+
+// Postgres pliega a minusculas los identificadores sin comillas ("PollId", "Polls"); MySQL cita con backticks
+const q = sequelizeORM.getDialect() === "postgres" ? '"' : "`";
 
 const getPollsById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -31,7 +35,7 @@ const getTodaysPoll = async (req: Request<IdParams>, res: Response<MessageRespon
         include: [
           [
             Sequelize.literal(`
-      (SELECT COUNT(*) FROM poll_values join user_votes on poll_values.id = user_votes.pollValueId where poll_values.pollId= polls.id  ) 
+      (SELECT COUNT(*) FROM poll_values JOIN user_votes ON poll_values.id = user_votes.${q}pollValueId${q} WHERE poll_values.${q}PollId${q} = ${q}Polls${q}.id  ) 
       `),
             "totalVotes",
           ],
@@ -45,7 +49,7 @@ const getTodaysPoll = async (req: Request<IdParams>, res: Response<MessageRespon
             include: [
               [
                 Sequelize.literal(`
-            (SELECT COUNT(*) FROM user_votes WHERE user_votes.pollValueId = poll_values.id group by user_votes.pollValueId) 
+            (SELECT COUNT(*) FROM user_votes WHERE user_votes.${q}pollValueId${q} = poll_values.id GROUP BY user_votes.${q}pollValueId${q})
             `),
                 "votesByUsers",
               ],
