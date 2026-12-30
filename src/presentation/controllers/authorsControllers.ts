@@ -37,7 +37,6 @@ const getAuthorDetail = async (req: Request<IdParams>, res: Response<MessageResp
         { model: models.Provinces, attributes: ["id", "name"] },
       ],
       order: [["postDate", "DESC"]],
-      limit: 50,
     });
     const rows = posts.map((post: { toJSON(): unknown }) => post.toJSON()) as unknown as AuthorPostRow[];
 

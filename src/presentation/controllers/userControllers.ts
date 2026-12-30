@@ -224,8 +224,9 @@ const addUser = async (req: Request<Record<string, string>, unknown, addUserRequ
 
     if (alreadyExistingUser === null) {
       // Allowlist explicita (sin spread del body): nada de id/postPermission/
-      // subscribed forzados por el cliente mas alla de estos campos.
-      const optional = req.body as addUserRequest & { subscribed?: boolean; bio?: string; path_img?: string };
+      // forzados por el cliente. `subscribed` tampoco: un registro anonimo no
+      // se auto-suscribe; queda null hasta que lo active un Admin.
+      const optional = req.body as addUserRequest & { bio?: string; path_img?: string };
       const userInstance = models.User.build({
         name,
         surname,
@@ -233,7 +234,6 @@ const addUser = async (req: Request<Record<string, string>, unknown, addUserRequ
         email,
         phoneNumber,
         role,
-        subscribed: optional.subscribed,
         bio: optional.bio,
         path_img: optional.path_img,
         password: hashPassword(password),

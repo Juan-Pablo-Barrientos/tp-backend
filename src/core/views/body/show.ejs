@@ -33,7 +33,8 @@
     <script>
       // ── B5: el detalle se pide a la API del listado ───────────────────
       // GET /api/posts/:id/autor devuelve el post + User + Categories +
-      // Provinces (mas datos que la fila del listado) y suma un click.
+      // Provinces (mas datos que la fila del listado), sin efectos: el click
+      // se registra aparte con POST /api/posts/:id/view.
       // El id sale del elemento clickeado en el listado (URL /posts/show/:id).
       const setText = (id, text) => { document.getElementById(id).textContent = text ?? ''; };
 
@@ -44,6 +45,9 @@
       }
 
       async function loadPost(id) {
+        // Vista explicita (publica, sin JWT): suma un click antes de leer,
+        // asi el contador mostrado ya incluye esta visita.
+        await fetch('/api/posts/' + encodeURIComponent(id) + '/view', { method: 'POST' }).catch(() => {});
         const response = await fetch('/api/posts/' + encodeURIComponent(id) + '/autor');
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || payload.error) {
