@@ -16,13 +16,15 @@ const multerConfig = upload.fields([{ name: "myImage", maxCount: 1 }]);
 router.post("/login", userControllers.login);
 router.post("/", userControllers.addUser);
 
+// Perfil público: lectura anónima (los serializers excluyen password).
+router.get("/:id", userControllers.getUserById);
+router.get("/:id/posts", userControllers.getUserByIdWithPosts);
+
 router.use(authenticateJWT);
 
 router.put("/password/change", userControllers.changePassword);
-router.get("/:id", userControllers.getUserById);
 router.get("/:username/exists", userControllers.userExist);
 router.get("/:email/existemail", userControllers.emailExist);
-router.get("/:id/posts", userControllers.getUserByIdWithPosts);
 router.get("/", authorizeRoles(["Admin"]), userControllers.getAllUser);
 // P=IdParams explicito (mismo motivo que en postsRouter).
 router.put<{ id: string }>("/:id", multerConfig, userControllers.updateUser);
