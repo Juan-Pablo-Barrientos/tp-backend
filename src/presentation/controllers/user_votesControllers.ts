@@ -7,14 +7,23 @@ import { updateUser_votesRequest } from "../../contracts/requests/user_votes/upd
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
 
+const findVoteByUserAndPoll = async (userId: unknown, pollId: unknown) =>
+  models.UserVotes.findOne({
+    where: {
+      [Op.and]: [{ userId: userId }, { pollId: pollId }],
+    },
+  });
+
+// Consulta REST:getOne por query sobre la coleccion (GET /user_votes).
+// El POST /user_votes/getOne historico queda como alias de compatibilidad
+// porque el frontend Angular (sidebar) lo consume con {userId, pollId}.
 const getUserVotesById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
     const { userId, pollId } = req.body;
-    const response = await models.UserVotes.findOne({
-      where: {
-        [Op.and]: [{ userId: userId }, { pollId: pollId }],
-      },
-    });
+    if (userId == null || pollId == null) {
+      return res.status(400).json(MessageResponse.Error("userId and pollId fields are required."));
+    }
+    const response = await findVoteByUserAndPoll(userId, pollId);
     if (response != null) {
       return res.status(200).json(MessageResponse.Ok(response));
     } else {
@@ -27,6 +36,15 @@ const getUserVotesById = async (req: Request<IdParams>, res: Response<MessageRes
 
 const getAllUserVotes = async (req: Request, res: Response<MessageResponse<unknown>>) => {
   try {
+    const { userId, pollId } = req.query;
+    if (userId != null && pollId != null) {
+      const response = await findVoteByUserAndPoll(userId, pollId);
+      if (response != null) {
+        return res.status(200).json(MessageResponse.Ok(response));
+      } else {
+        return res.status(404).json(MessageResponse.Error("User Vote not found"));
+      }
+    }
     const response = await models.UserVotes.findAll();
     return res.status(200).json(MessageResponse.Ok(response));
   } catch (error) {

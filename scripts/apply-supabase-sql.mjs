@@ -1,8 +1,11 @@
 // Aplica supabase/schema.sql + seed.sql (idempotentes) contra DATABASE_URL.
 // Usado por el workflow db.yaml al mergear cambios en supabase/ a master.
-const fs = require("fs");
-const path = require("path");
-const { Client } = require("pg");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Client } from "pg";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const url = process.env.DATABASE_URL;
 if (!url) {

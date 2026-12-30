@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import pg from "pg";
 import { Sequelize } from "sequelize";
 
 dotenv.config();
@@ -10,7 +11,7 @@ const sequelizeORM = isPostgres
   ? new Sequelize(databaseUrl!, {
       dialect: "postgres",
       // Explícito: si no, el bundler de Vercel no incluye `pg` (Sequelize lo requiere dinámico) y la función crashea al importar.
-      dialectModule: require("pg"),
+      dialectModule: pg,
       define: {
         createdAt: false,
         updatedAt: false,

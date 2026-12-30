@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { Op, Sequelize } from "sequelize";
+import { Op } from "sequelize";
 import { v2 as cloudinary } from "cloudinary";
 import nodemailer from "nodemailer";
 import dotenv from "dotenv";
@@ -24,10 +24,16 @@ cloudinary.config({
 });
 
 // Subida desde memoria (multer memoryStorage): sin archivo en disco en serverless.
-const uploadToCloudinary = (buffer: any, options: any) =>
-  new Promise<any>((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(options, (err: any, result: any) =>
-      err ? reject(err) : resolve(result),
+interface UploadStreamOptions {
+  use_filename?: boolean;
+  unique_filename?: boolean;
+  overwrite?: boolean;
+}
+type UploadStreamResult = Awaited<ReturnType<typeof cloudinary.uploader.upload>>;
+const uploadToCloudinary = (buffer: Buffer, options: UploadStreamOptions) =>
+  new Promise<UploadStreamResult>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(options, (err, result) =>
+      err || !result ? reject(err ?? new Error("Cloudinary upload failed")) : resolve(result),
     );
     stream.end(buffer);
   });
@@ -266,12 +272,50 @@ const getPostsByIdWithAuthor = async (req: Request<IdParams>, res: Response<Mess
         },
       ],
     });
-    if (response) {
-      response.clicks += 1;
-      await response.save();
-    }
+    // Un GET no debe mutar datos: el contador de vistas ya no se incrementa
+    // aca (antes este detalle sumaba clicks en cada lectura). El registro
+    // de vista es explicito: POST /posts/:id/view (ver registerPostView).
     if (response != null) {
-      return res.status(200).json(MessageResponse.Ok(response));
+      // B4: el listado complejo (getAllPosts) ya incluye User/Category/
+      // Province, así que este detalle debe devolver MÁS que un ítem del
+      // listado. Campos aditivos (el frontend Angular/EJS ignora los
+      // desconocidos): estadísticas del autor, sus notas recientes y
+      // notas relacionadas de la misma categoría.
+      const authorId = response.getDataValue("userId") as number;
+      const categoryId = response.getDataValue("categoryId") as number;
+      const postId = response.getDataValue("id") as number;
+      const briefPostAttributes = ["id", "title", "postDate", "clicks", "categoryId"] as const;
+      const [authorPosts, authorRecentPosts, relatedPosts] = await Promise.all([
+        models.Posts.findAll({
+          where: { userId: authorId },
+          attributes: ["clicks"],
+          raw: true,
+        }) as unknown as Promise<{ clicks: number | null }[]>,
+        models.Posts.findAll({
+          where: { userId: authorId, id: { [Op.ne]: postId } },
+          attributes: [...briefPostAttributes],
+          include: [{ model: models.Categories, attributes: ["id", "name"] }],
+          order: [["postDate", "DESC"]],
+          limit: 5,
+        }),
+        models.Posts.findAll({
+          where: { categoryId: categoryId, id: { [Op.ne]: postId } },
+          attributes: [...briefPostAttributes],
+          include: [{ model: models.Categories, attributes: ["id", "name"] }],
+          order: [["clicks", "DESC"], ["postDate", "DESC"]],
+          limit: 5,
+        }),
+      ]);
+      const authorStats = {
+        totalPosts: authorPosts.length,
+        totalClicks: authorPosts.reduce((acc: number, p: { clicks: number | null }) => acc + (p.clicks ?? 0), 0),
+      };
+      return res.status(200).json(MessageResponse.Ok({
+        ...response.toJSON(),
+        authorStats,
+        authorRecentPosts,
+        relatedPosts,
+      }));
     } else {
       return res.status(404).json(MessageResponse.Error("Post not found"));
     }
@@ -303,6 +347,25 @@ const getMostClickedPosts = async (req: Request, res: Response<MessageResponse<u
   }
 };
 
+// Registro explicito de vista de una nota (reemplaza el incremento que el
+// GET de detalle hacia al leer): suma 1 click de forma atomica y devuelve
+// la nota. Ruta publica sin JWT (ver excepcion en routes/index.ts).
+const registerPostView = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
+  try {
+    // No confiar en el retorno de increment(): con MySQL es el OkPacket
+    // (objeto, siempre truthy) aunque no haya matcheado filas.
+    const existing = await models.Posts.findByPk(req.params.id);
+    if (!existing) {
+      return res.status(404).json(MessageResponse.Error("Post not found"));
+    }
+    await models.Posts.increment("clicks", { where: { id: req.params.id } });
+    const response = await models.Posts.findByPk(req.params.id);
+    return res.status(200).json(MessageResponse.Ok(response));
+  } catch (error) {
+    return res.status(500).json(ErrorHelper.Handle(error));
+  }
+};
+
 export {
   addPosts,
   deletePosts,
@@ -310,6 +373,7 @@ export {
   getMostClickedPosts,
   getPostsById,
   getPostsByIdWithAuthor,
+  registerPostView,
   updatePosts
 };
 

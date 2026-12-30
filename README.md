@@ -47,7 +47,7 @@ Cities (`/api/city`):
 * Name
 * **ProvinceId** (relación con Provinces)
 
-Subscriptions (precios de suscripción, `/api/subscription_prices`):
+Subscriptions (precios de suscripción, `/api/subscription_prices`): ABMC completo — `GET /`, `GET /:effectiveDate`, `POST /`, `PUT /:effectiveDate` (actualiza el precio, solo `Admin`), `DELETE /:effectiveDate`.
 
 * Price
 * **EffectiveDate**
@@ -97,7 +97,7 @@ Detalles:
 
 * Parámetro: `:id` (identificador de la nota, obtenido de un elemento del Listado Complejo 1).
 * Entidades relacionadas: `Posts` + `User` (autor) + `Categories` + `Provinces`.
-* Devuelve la nota (Title, Body, RequiresSubscription, Path_img, Clicks, PostDate) junto con los datos públicos del autor (Name, Surname, Bio, etc.; sin Password, Email ni PhoneNumber), el Name de la categoría y el Name de la provincia.
+* Devuelve la nota (Title, Body, RequiresSubscription, Path_img, Clicks, PostDate) junto con los datos públicos del autor (Name, Surname, Bio, etc.; sin Password, Email ni PhoneNumber), el Name de la categoría y el Name de la provincia. Además —más datos que cualquier elemento del Listado Complejo 1— incluye `authorStats` (totales del autor: cantidad de notas y clicks sumados), `authorRecentPosts` (últimas 5 notas del autor, con su categoría) y `relatedPosts` (5 notas más clickeadas de la misma categoría), ambos sin la nota consultada. Son campos aditivos: no cambian los que ya consumen los frontends.
 
 **Detalle 2: Usuario Autor** — `GET /api/users/:id/posts`
 
@@ -110,6 +110,12 @@ Detalles:
 * Parámetro: `:id` (identificador de la encuesta, obtenido del Listado Complejo 2).
 * Entidades relacionadas: `Polls` + `Categories` + `Poll_Values` + `User_Votes` (`include: { all: true }`).
 * Devuelve la encuesta (Description, PollDate) con su categoría, sus valores de respuesta y los votos de los usuarios.
+
+**Detalle 4: Autor** — `GET /api/authors/:id/detail` *(detalle adicional: «Autor» no tiene ABMC propio)*
+
+* Parámetro: `:id` (identificador del autor, obtenido de `userId`/`user.id` en un elemento del Listado Complejo 1).
+* Entidades relacionadas: `User` (autor) + `Posts` + `Categories` + `Provinces`.
+* Devuelve los datos públicos del autor (sin Password, Email ni PhoneNumber; 404 si el usuario no existe o su rol no es `Author`/`Admin`), `stats` (total de notas, clicks sumados, cantidad de categorías/provincias y primera/última fecha), sus notas (con categoría y provincia) y el desglose por categoría y por provincia (`postsCount` y `totalClicks` de cada una). Lectura pública, igual que las notas.
 
 ## B5 — Frontend que invoca a la API (este repo)
 
@@ -130,9 +136,16 @@ Verificación para la defensa: `npx tsc --noEmit` (exit 0), levantar con `npm ru
 ## B8 — Correcciones de calidad y diseño de API
 
 * Escrituras de catálogos (categorías, provincias, ciudades), encuestas, valores de encuesta y precios de suscripción: solo rol `Admin` (las lecturas de categorías, provincias y encuestas son públicas). Las altas devuelven `201`.
-* Cableado completo de rutas: `poll_values` (`GET /`, `PUT /:id`, `DELETE /:id`), `cities` (`GET /:id`, `POST`, `PUT`, `DELETE`) y `subscription_prices` (`GET /`, `DELETE /:effectiveDate`). Corregido el bug de `getPriceByDate` (buscaba `req.params` completo en vez de `:effectiveDate`) y el contrato de alta (ahora `effectiveDate` + `price`, como el modelo).
+* Cableado completo de rutas: `poll_values` (`GET /`, `PUT /:id`, `DELETE /:id`), `cities` (`GET /:id`, `POST`, `PUT`, `DELETE`) y `subscription_prices` (`GET /`, `GET /:effectiveDate`, `POST /`, `PUT /:effectiveDate`, `DELETE /:effectiveDate` — el `PUT` completa el ABMC simple que faltaba). Corregido el bug de `getPriceByDate` (buscaba `req.params` completo en vez de `:effectiveDate`) y el contrato de alta (ahora `effectiveDate` + `price`, como el modelo).
 * Contraseñas: hash PBKDF2-SHA256 con salt por contraseña (`src/auth/password.ts`), columna ensanchada a 255 (migración `20261229230000-widen-user-password`: ejecutar en bases existentes). El login acepta las contraseñas legacy en texto plano y las actualiza al formato hasheado; las respuestas de usuario ya no incluyen `password` y `changePassword` espera el `update`.
 * ESLint: corregidas las rutas de `ignores` (JS vendoreado en `resources/` y migrations/seeders fuera de alcance) y los tipos `any`/`{}`/`require` de los controllers: de 518 errores a 0 (`npx tsc --noEmit` exit 0).
+
+## Correcciones de residuales (externos 1–4)
+
+* **Lint (1):** ESLint en 0 errores en todo el repo (tipado del helper de Cloudinary en `userControllers`, import estático de `pg` con `@types/pg`, script de Supabase portado a ESM `.mjs`) y paso de `eslint` agregado al workflow de build.
+* **Registro y contraseña (2):** `POST /api/users` público fuerza rol `Client` (ignora el `role` del body; solo un JWT `Admin` válido puede crear usuarios con otro rol, validado contra `Client`/`Author`/`Admin`, con alta por allowlist de campos). `PUT /api/users/password/change` toma la identidad del JWT —el `id`/`userId` del body solo lo puede usar un `Admin` sobre otra cuenta (403 para el resto)—, lo que además acepta la forma `{userId}` que manda el frontend Angular. `GET /api/user_votes?userId=&pollId=` es la consulta REST del voto de un usuario en una encuesta (`POST /user_votes/getOne` queda como alias de compatibilidad para el sidebar de Angular). `POST /api/subscription_prices` ante una fecha soft-deleted restaura la fila con el precio nuevo (201) en vez de chocar con la PK; si la fecha está activa devuelve 409.
+* **Lecturas públicas (3):** `GET` de `city`, `poll_values`, `subscription_prices` y `user_votes` ya no exigen JWT, igual que posts/categorías/provincias/polls/weather. Las escrituras siguen autenticadas y restringidas por rol según cada recurso (votar sigue requiriendo usuario autenticado).
+* **GET sin efectos secundarios (4):** el detalle de nota ya no incrementa `clicks` al leer; la vista se registra con `POST /api/posts/:id/view` (público, sin JWT), que suma un click de forma atómica y devuelve la nota.
 
 ## Entrega final (B7)
 

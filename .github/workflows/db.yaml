@@ -5,7 +5,7 @@ on:
     branches: [master]
     paths:
       - "supabase/**"
-      - "scripts/apply-supabase-sql.cjs"
+      - "scripts/apply-supabase-sql.mjs"
 
 jobs:
   apply-sql:
@@ -19,4 +19,4 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node scripts/apply-supabase-sql.cjs
+      - run: node scripts/apply-supabase-sql.mjs
