@@ -37,19 +37,19 @@ const addPollValues = async (req: Request<Record<string, string>, unknown, addPo
     if (!pollId) {
       return res
         .status(400)
-        .json({ msg: "pollId field is required.", error: true });
+        .json(MessageResponse.Error("pollId field is required."));
     }
 
     if (!description) {
       return res
         .status(400)
-        .json({ msg: "description field is required.", error: true });
+        .json(MessageResponse.Error("description field is required."));
     }
     const pollValuesInstance = models.PollValues.build(req.body);
     await pollValuesInstance.save();
     res.status(201).json(MessageResponse.Ok(pollValuesInstance));
-  } catch {
-    return res.status(500).json(MessageResponse.Error("Poll values not found."));
+  } catch (error) {
+    return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
 const updatePollValues = async (req: Request<IdParams, unknown, updatePollValuesRequest>, res: Response<MessageResponse<unknown>>) => {

@@ -14,6 +14,7 @@ const PollValues = sequelizeORM.define(
     },
 
     description: DataTypes.STRING(200),
+    position: DataTypes.INTEGER,
   },
   {
     paranoid: true,

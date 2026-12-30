@@ -5,6 +5,7 @@ import { addProvinceRequest } from "../../contracts/requests/provinces/addProvin
 import { updateProvinceRequest } from "../../contracts/requests/provinces/updateProcinces.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
+import { createNamedEntity } from "./namedEntity";
 
 const getProvincesById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -31,14 +32,17 @@ const getAllProvinces = async (req: Request, res: Response<MessageResponse<unkno
 
 const addProvinces = async (req: Request<Record<string, string>, unknown, addProvinceRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
-    const name = req.body.name;
-
-    if (!name) {
-      return res.status(400).json(MessageResponse.Error("name field is required."));
+    const result = await createNamedEntity(
+      models.Provinces,
+      req.body,
+      "Province already exists.",
+    );
+    if (!result.ok) {
+      return res
+        .status(result.status)
+        .json(MessageResponse.Error(result.message));
     }
-    const provinceInstance = models.Provinces.build(req.body);
-    await provinceInstance.save();
-    res.status(201).json(MessageResponse.Ok(provinceInstance));
+    return res.status(201).json(MessageResponse.Ok(result.instance));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }

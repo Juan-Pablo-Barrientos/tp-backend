@@ -5,6 +5,7 @@ import { addCategoriesRequest } from "../../contracts/requests/categories/addCat
 import { updateCategoriesRequest } from "../../contracts/requests/categories/updateCategoires.request";
 import { ErrorHelper } from "../../core/helpers/error.helper";
 import * as models from "../../models/index";
+import { createNamedEntity } from "./namedEntity";
 
 const getCategoriesById = async (req: Request<IdParams>, res: Response<MessageResponse<unknown>>) => {
   try {
@@ -31,16 +32,17 @@ const getAllCategories = async (req: Request, res: Response<MessageResponse<unkn
 
 const addCategories = async (req: Request<Record<string, string>, unknown, addCategoriesRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
-    const name = req.body.name;
-
-    if (!name) {
+    const result = await createNamedEntity(
+      models.Categories,
+      req.body,
+      "Category already exists.",
+    );
+    if (!result.ok) {
       return res
-        .status(400)
-        .json({ msg: "name field is required.", error: true });
+        .status(result.status)
+        .json(MessageResponse.Error(result.message));
     }
-    const categoryInstance = models.Categories.build(req.body);
-    await categoryInstance.save();
-    return res.status(201).json(MessageResponse.Ok(categoryInstance));
+    return res.status(201).json(MessageResponse.Ok(result.instance));
   } catch (error) {
     return res.status(500).json(ErrorHelper.Handle(error));
   }
