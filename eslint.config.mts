@@ -8,9 +8,10 @@ export default defineConfig([
     ignores: [
       "node_modules/**",
       "dist/**",
-      "src/views/resources/**",
-      "./migrations/**",
-      "./seeders/**",
+      "src/core/views/resources/**",
+      "src/infrastructure/migrations/**",
+      "src/infrastructure/seeders/**",
+      "checklist/**",
     ],
   },
   {

@@ -1,8 +1,9 @@
 import { v2 } from "cloudinary";
 import dotenv from "dotenv";
-import { Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import process from "node:process";
+import { hashPassword, isHashedPassword, verifyPassword } from "../../auth/password";
 import { MessageResponse } from "../../auth/responses/Message.response";
 import { IdParams } from "../../contracts/common/id_param";
 import { addUserRequest } from "../../contracts/requests/user/addUser.request";
@@ -43,7 +44,13 @@ const getUserById = async (req: Request<IdParams>, res: Response<MessageResponse
   }
 };
 
-const changePassword = async (req: Request<{},{},changePasswordRequest>, res: Response<MessageResponse<unknown>>) => {
+const withoutPassword = (user: { toJSON(): Record<string, unknown> }): Record<string, unknown> => {
+  const json = user.toJSON();
+  delete json.password;
+  return json;
+};
+
+const changePassword = async (req: Request<Record<string, string>, unknown, changePasswordRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const { id, newPassword, oldPassword } = req.body;
     if (!newPassword) {
@@ -61,11 +68,11 @@ const changePassword = async (req: Request<{},{},changePasswordRequest>, res: Re
         .status(400)
         .json({ msg: "userId field is required.", error: true });
     }
-    const response: any = await models.User.findByPk(id);
+    const response = await models.User.findByPk(id);
     if (response != null) {
-      if (response.password == oldPassword) {
-        response.update({ password: newPassword });
-        return res.status(200).json((MessageResponse.Ok(response)));
+      if (verifyPassword(oldPassword, String(response.getDataValue("password")))) {
+        await response.update({ password: hashPassword(newPassword) });
+        return res.status(200).json(MessageResponse.Ok(withoutPassword(response)));
       } else {
         return res.status(404).json({ msg: `Wrong password.`, error: true });
       }
@@ -122,7 +129,7 @@ const emailExist = async (req: Request<emailxistRequest>, res: Response) => {
   }
 };
 
-const addUser = async (req: Request<{},{},addUserRequest>, res: Response<MessageResponse<unknown>>) => {
+const addUser = async (req: Request<Record<string, string>, unknown, addUserRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const { name, surname, username, password, role, email, phoneNumber } =
       req.body;
@@ -167,9 +174,9 @@ const addUser = async (req: Request<{},{},addUserRequest>, res: Response<Message
     });
 
     if (alreadyExistingUser === null) {
-      const userInstance = models.User.build(req.body);
+      const userInstance = models.User.build({ ...req.body, password: hashPassword(password) });
       await userInstance.save();
-      res.status(200).json(MessageResponse.Ok(userInstance));
+      res.status(200).json(MessageResponse.Ok(withoutPassword(userInstance)));
     } else {
       res.status(409).json(MessageResponse.Error("User already exist"));
     }
@@ -177,15 +184,14 @@ const addUser = async (req: Request<{},{},addUserRequest>, res: Response<Message
     return res.status(500).json(ErrorHelper.Handle(error));
   }
 };
-const updateUser = async (req: Request<IdParams,{},updateUserRequest>, res: Response<MessageResponse<unknown>>) => {
+const updateUser = async (req: Request<IdParams, unknown, updateUserRequest>, res: Response<MessageResponse<unknown>>) => {
   try {
     const userID = req.params.id;
     const user = await models.User.findByPk(userID);
-    let img;
-    if (req.files) {
-      if (Object.keys(req.files).length !== 0) {
-        img =(req as any).files["myImage"][0];
-      }
+    let img: { path: string } | undefined;
+    const files = req.files as Record<string, { path: string }[]> | undefined;
+    if (files && Object.keys(files).length !== 0) {
+      img = files["myImage"][0];
     }
     if (img) {
       const options = {
@@ -197,9 +203,13 @@ const updateUser = async (req: Request<IdParams,{},updateUserRequest>, res: Resp
       req.body.path_img = result.secure_url;
     }
     if (user) {
-      user.set(req.body);
+      const body: Record<string, unknown> = { ...(req.body as Record<string, unknown>) };
+      if (typeof body.password === "string" && body.password) {
+        body.password = hashPassword(body.password);
+      }
+      user.set(body);
       await user.save();
-      res.status(200).json(MessageResponse.Ok(user));
+      res.status(200).json(MessageResponse.Ok(withoutPassword(user)));
     } else {
       res.status(404).json(MessageResponse.Error("User not found"));
     }
@@ -247,7 +257,7 @@ const getUserByIdWithPosts = async (req: Request<IdParams>, res: Response<Messag
   }
 };
 
-const login = async (req: Request<{},{},loginRequest>, res: Response<MessageResponse<unknown>>, next: any) => {
+const login = async (req: Request<Record<string, string>, unknown, loginRequest>, res: Response<MessageResponse<unknown>>, next: NextFunction) => {
   const body = req.body;
   try {
     const user = await loginCore(body);
@@ -263,11 +273,12 @@ const loginCore = async (usernPass: loginRequest) => {
   if (userLogin) {
     const userToJson = userLogin.toJSON();
     if (userToJson) {
-      let PassMatch = false;
-      if (usernPass.password === userToJson.password) {
-        PassMatch = true;
-      }
-      if (PassMatch) {
+      const storedPassword = String(userToJson.password ?? "");
+      if (verifyPassword(usernPass.password, storedPassword)) {
+        // Upgrade transparente de contraseñas legacy en texto plano.
+        if (!isHashedPassword(storedPassword)) {
+          await userLogin.update({ password: hashPassword(usernPass.password) });
+        }
         const authSecret = process.env.AUTH_SECRET;
         if (!authSecret) {
           throw new Error("AUTH_SECRET is not configured");
